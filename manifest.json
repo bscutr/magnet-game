@@ -1,10 +1,25 @@
 {
-  "name": "MAGNET PingPong",
-  "short_name": "MAGNET PingPong",
-  "description": "Magnetic Polarity Timing Arcade",
-  "start_url": "./",
-  "display": "standalone",
-  "background_color": "#09090c",
-  "theme_color": "#09090c",
-  "orientation": "portrait"
+"name": "MAGNET",
+"short_name": "MAGNET",
+"description": "Magnetic Polarity Timing Arcade Game",
+"start_url": "./index.html",
+"scope": "./",
+"display": "standalone",
+"background_color": "#0b0b0d",
+"theme_color": "#0b0b0d",
+"orientation": "portrait",
+"icons": [
+{
+"src": "https://placehold.co/192x192/0b0b0d/ff4d00?text=N%2FS",
+"sizes": "192x192",
+"type": "image/png",
+"purpose": "any"
+},
+{
+"src": "https://placehold.co/512x512/0b0b0d/ff4d00?text=MAGNET",
+"sizes": "512x512",
+"type": "image/png",
+"purpose": "any"
+}
+]
 }
