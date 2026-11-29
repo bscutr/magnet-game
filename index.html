@@ -3,13 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0b0b0d" />
-  <title>MAGNET — Magnetic Polarity Timing Game</title>
-  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#090b10" />
+  <title>MAGNET SWITCH — 자석 극성 타이밍 게임</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
   <style>
     * {
       box-sizing: border-box;
@@ -23,10 +22,17 @@
       width: 100%;
       height: 100dvh;
       overflow: hidden;
-      background-color: #0b0b0d;
-      color: #f4f6fa;
+      background-color: #090b10;
+      color: #f8fafc;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       touch-action: none;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    html.light-mode,
+    html.light-mode body {
+      background-color: #f1f5f9;
+      color: #0f172a;
     }
 
     .font-mono-num {
@@ -42,641 +48,1107 @@
     }
   </style>
 </head>
-<body class="relative bg-[#0b0b0d] text-[#f4f6fa] overflow-hidden select-none">
+<body class="relative overflow-hidden select-none">
+  <!-- 메인 게임 캔버스 -->
   <canvas id="gameCanvas"></canvas>
 
-  <!-- Top HUD -->
-  <header class="fixed top-0 left-0 right-0 z-20 px-5 pt-4 pb-2 flex items-start justify-between pointer-events-none">
-    <div>
-      <div class="flex items-center gap-2">
-        <span id="poleBadge" class="px-2 py-0.5 rounded-md font-mono-num text-[11px] font-bold border bg-[#ff4d00]/15 text-[#ff4d00] border-[#ff4d00]/50">
+  <!-- 상단 HUD -->
+  <header class="fixed top-0 left-0 right-0 z-20 px-4 sm:px-6 pt-4 pb-2 flex items-start justify-between pointer-events-none">
+    <!-- 점수, 극성 배지, 콤보 -->
+    <div class="min-w-0">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span id="poleBadge" class="px-2.5 py-0.5 rounded-lg font-mono-num text-xs font-extrabold border bg-[#FF4D6D]/15 text-[#FF4D6D] border-[#FF4D6D]/50">
           N극
         </span>
-        <span id="comboText" class="font-mono-num text-xs font-bold text-[#ff4d00] hidden"></span>
+        <span id="comboBadge" class="hidden font-mono-num text-xs font-extrabold text-[#FF4D6D]"></span>
       </div>
-      <div id="scoreText" class="font-mono-num text-4xl font-extrabold text-white mt-0.5">0000</div>
+      <div id="scoreDisplay" class="font-mono-num text-3xl sm:text-4xl font-black tracking-tight mt-1">
+        0000
+      </div>
+      <div class="flex items-center gap-2 mt-0.5 font-mono-num text-[11px] opacity-65">
+        <span>최고</span>
+        <span id="bestHudValue">0000</span>
+      </div>
     </div>
 
-    <!-- Shield Pips -->
-    <div class="flex flex-col items-center pt-1.5">
-      <div class="flex items-center gap-1.5">
-        <span id="shield0" class="w-6 h-1.5 rounded-full bg-[#f2f4f8] transition-all"></span>
-        <span id="shield1" class="w-6 h-1.5 rounded-full bg-[#f2f4f8] transition-all"></span>
-        <span id="shield2" class="w-6 h-1.5 rounded-full bg-[#f2f4f8] transition-all"></span>
+    <!-- 중앙 실드 게이지 -->
+    <div class="flex flex-col items-center pt-1">
+      <div class="flex items-center gap-1.5" aria-label="실드 상태">
+        <span id="shieldPip0" class="w-6 sm:w-7 h-2 rounded-full bg-emerald-400 transition-all duration-150"></span>
+        <span id="shieldPip1" class="w-6 sm:w-7 h-2 rounded-full bg-emerald-400 transition-all duration-150"></span>
+        <span id="shieldPip2" class="w-6 sm:w-7 h-2 rounded-full bg-emerald-400 transition-all duration-150"></span>
       </div>
-      <span id="shieldLabel" class="font-mono-num text-[10px] text-white/40 mt-1">실드</span>
+      <span id="shieldHudLabel" class="font-mono-num text-[10px] font-bold tracking-wider opacity-65 mt-1.5">
+        실드 3/3
+      </span>
     </div>
 
-    <!-- Help & Settings -->
+    <!-- 안내 및 설정 버튼 -->
     <div class="flex items-center gap-2 pointer-events-auto">
-      <button id="helpBtn" type="button" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 flex items-center justify-center font-mono-num text-sm font-bold">
+      <button id="helpOpenBtn" type="button" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/15 active:scale-95 border border-current/15 flex items-center justify-center font-mono-num text-sm font-bold transition" aria-label="플레이 방법">
         ?
       </button>
-      <button id="settingsBtn" type="button" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 flex items-center justify-center text-sm">
+      <button id="settingsOpenBtn" type="button" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/15 active:scale-95 border border-current/15 flex items-center justify-center text-base transition" aria-label="설정">
         ⚙
       </button>
     </div>
   </header>
 
-  <!-- Language Selection Modal -->
-  <div id="langModal" class="fixed inset-0 z-30 flex items-center justify-center p-6 bg-[#09090b]/95 backdrop-blur-md">
-    <div class="w-full max-w-sm bg-[#121216] border border-white/15 rounded-3xl p-6 flex flex-col items-center gap-3 text-center">
-      <div class="w-14 h-14 rounded-2xl bg-[#ff4d00]/15 border border-[#ff4d00]/45 flex items-center justify-center font-mono-num font-bold text-[#ff4d00]">
-        N/S
+  <!-- 하단 전용 SWITCH 버튼 (엄지손가락이 중앙 코어와 파편을 가리지 않도록 하단 배치) -->
+  <div id="bottomSwitchContainer" class="fixed bottom-0 left-0 right-0 z-20 px-4 sm:px-6 pb-5 pt-2 hidden justify-center pointer-events-none">
+    <button
+      id="bottomSwitchBtn"
+      type="button"
+      class="pointer-events-auto w-full max-w-md h-16 sm:h-[68px] rounded-2xl border-2 border-[#FF4D6D] bg-[#111520]/95 active:scale-[0.98] shadow-2xl px-5 flex items-center justify-between transition-transform duration-75"
+    >
+      <div class="flex flex-col items-start text-left">
+        <span class="font-mono-num text-[10px] font-bold tracking-wider opacity-65">
+          극성 반전 (하단 버튼 / 화면 탭 / 스페이스바)
+        </span>
+        <span id="bottomSwitchLabel" class="font-mono-num text-base sm:text-lg font-black text-[#FF4D6D]">
+          SWITCH N → S
+        </span>
       </div>
-      <h1 class="text-2xl font-extrabold text-white">MAGNET</h1>
-      <p class="font-mono-num text-[11px] text-white/45 tracking-widest">SELECT LANGUAGE</p>
-
-      <div class="w-full flex flex-col gap-2.5 mt-2">
-        <button data-lang="ko" class="lang-btn w-full py-3.5 px-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-between text-left">
-          <span class="font-semibold text-sm">한국어</span>
-          <span class="font-mono-num text-[11px] text-white/40">KO</span>
-        </button>
-        <button data-lang="en" class="lang-btn w-full py-3.5 px-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-between text-left">
-          <span class="font-semibold text-sm">English</span>
-          <span class="font-mono-num text-[11px] text-white/40">EN</span>
-        </button>
-        <button data-lang="ja" class="lang-btn w-full py-3.5 px-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-between text-left">
-          <span class="font-semibold text-sm">日本語</span>
-          <span class="font-mono-num text-[11px] text-white/40">JA</span>
-        </button>
-        <button data-lang="es" class="lang-btn w-full py-3.5 px-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-between text-left">
-          <span class="font-semibold text-sm">Español</span>
-          <span class="font-mono-num text-[11px] text-white/40">ES</span>
-        </button>
-      </div>
-    </div>
+      <span id="bottomCurrentPole" class="px-3 py-1 rounded-xl font-mono-num text-xs font-extrabold bg-[#FF4D6D]/15 text-[#FF4D6D] border border-[#FF4D6D]/40">
+        N극
+      </span>
+    </button>
   </div>
 
-  <!-- Tutorial Modal -->
-  <div id="tutorialModal" class="fixed inset-0 z-30 hidden items-center justify-center p-5 bg-[#09090b]/92 backdrop-blur-md">
-    <div class="w-full max-w-sm bg-[#121216] border border-white/15 rounded-3xl p-5 flex flex-col gap-3">
-      <div class="font-mono-num text-[11px] text-[#ff4d00]">MAGNET • GUIDE</div>
-      <h2 id="tutTitle" class="text-xl font-extrabold text-white">플레이 방법</h2>
-
-      <div class="bg-black/45 border border-white/10 rounded-2xl p-3.5 flex items-center gap-3">
-        <div class="flex-1">
-          <div id="tutStep1Title" class="font-mono-num text-[11px] font-bold text-[#ff4d00]">01 • 터치하여 극성 전환</div>
-          <p id="tutStep1Desc" class="text-xs text-white/80 mt-1 leading-relaxed">화면을 탭할 때마다 중앙 코어가 N극 ↔ S극으로 반전됩니다.</p>
+  <!-- 시작 화면 (소리 / 진동 / 테마 즉시 설정) -->
+  <div id="startOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 sm:p-6 bg-[#090b10]/90 backdrop-blur-md">
+    <div id="startCard" class="w-full max-w-sm rounded-3xl bg-[#111520] text-white border border-white/15 p-5 sm:p-6 flex flex-col gap-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="font-mono-num text-[11px] font-bold tracking-widest text-[#FF4D6D]">POLARITY ARCADE</div>
+          <h1 class="text-2xl font-black tracking-tight mt-0.5">MAGNET SWITCH</h1>
         </div>
-        <button id="demoFlipBtn" type="button" class="w-16 h-16 rounded-2xl bg-[#18181e] border-2 border-[#ff4d00] flex flex-col items-center justify-center shrink-0">
-          <span id="demoPoleLabel" class="font-mono-num text-lg font-bold text-[#ff4d00]">N</span>
-          <span class="text-[9px] text-white/50">TAP</span>
+        <div class="flex items-center gap-1.5 font-mono-num text-xs font-extrabold">
+          <span class="px-2.5 py-1 rounded-lg bg-[#FF4D6D]/20 text-[#FF4D6D] border border-[#FF4D6D]/40">N극</span>
+          <span class="px-2.5 py-1 rounded-lg bg-[#38BDF8]/20 text-[#38BDF8] border border-[#38BDF8]/40">S극</span>
+        </div>
+      </div>
+
+      <!-- 시작 화면 소리 / 진동 / 테마 설정 -->
+      <div class="grid grid-cols-3 gap-2">
+        <button id="startSoundBtn" type="button" class="py-2.5 px-3 rounded-2xl border border-emerald-400/50 bg-emerald-400/10 flex flex-col items-start gap-1 text-xs font-bold transition">
+          <span class="opacity-70 text-[11px]">소리</span>
+          <span id="startSoundState" class="font-mono-num text-[11px] font-extrabold text-emerald-400">ON</span>
+        </button>
+        <button id="startVibBtn" type="button" class="py-2.5 px-3 rounded-2xl border border-emerald-400/50 bg-emerald-400/10 flex flex-col items-start gap-1 text-xs font-bold transition">
+          <span class="opacity-70 text-[11px]">진동</span>
+          <span id="startVibState" class="font-mono-num text-[11px] font-extrabold text-emerald-400">ON</span>
+        </button>
+        <button id="startThemeBtn" type="button" class="py-2.5 px-3 rounded-2xl border border-white/15 bg-white/5 flex flex-col items-start gap-1 text-xs font-bold transition">
+          <span class="opacity-70 text-[11px]">테마</span>
+          <span id="startThemeState" class="font-mono-num text-[11px] font-extrabold text-[#38BDF8]">다크</span>
         </button>
       </div>
 
-      <div class="bg-black/45 border border-white/10 rounded-2xl p-3.5">
-        <div id="tutStep2Title" class="font-mono-num text-[11px] font-bold text-white">02 • 같은 색 = 반발 (방어)</div>
-        <p id="tutStep2Desc" class="text-xs text-white/75 mt-1 leading-relaxed">다가오는 파편과 같은 색(극성)으로 맞추면 튕겨내며 점수를 얻습니다.</p>
+      <!-- 게임 규칙 안내 -->
+      <div class="rounded-2xl bg-black/35 border border-white/10 p-3.5 flex flex-col gap-2 text-xs leading-relaxed">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#FF4D6D] shrink-0"></span>
+          <span class="w-2.5 h-2.5 rounded-full bg-[#38BDF8] shrink-0"></span>
+          <span class="font-semibold">같은 극성(색상)으로 맞추면 파편 반발 &amp; 점수 획득!</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+          <span class="opacity-85">실드 오브도 같은 극성(N/S)으로 맞춰야 흡수 (+SHIELD)</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+          <span class="opacity-85">하단 SWITCH 버튼으로 엄지가 중앙을 가리지 않게 조작</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-purple-400 shrink-0"></span>
+          <span class="opacity-85">이어하기는 판당 최대 2회, 매회 5초 광고 시청 필수</span>
+        </div>
       </div>
 
-      <div class="bg-black/45 border border-white/10 rounded-2xl p-3.5">
-        <div id="tutStep3Title" class="font-mono-num text-[11px] font-bold text-[#00e599]">03 • 에너지 오브 (+실드)</div>
-        <p id="tutStep3Desc" class="text-xs text-white/75 mt-1 leading-relaxed">초록 + 오브는 반대 극성으로 흡수하여 실드를 회복하세요.</p>
-      </div>
-
-      <button id="startGameBtn" type="button" class="w-full py-3.5 rounded-2xl bg-[#ff4d00] hover:bg-[#ff5f1a] font-bold text-sm text-white mt-1">
+      <button id="playNowBtn" type="button" class="w-full py-3.5 rounded-2xl bg-[#FF4D6D] hover:bg-[#ff627e] active:scale-[0.99] font-extrabold text-sm text-white shadow-lg transition">
         게임 시작
       </button>
     </div>
   </div>
 
-  <!-- Game Over Modal -->
-  <div id="gameOverModal" class="fixed inset-0 z-30 hidden items-center justify-center p-6 bg-black/85 backdrop-blur-md">
-    <div class="w-full max-w-xs bg-[#141418] border border-white/15 rounded-3xl p-6 flex flex-col items-center gap-4 text-center">
-      <span class="font-mono-num text-[11px] text-[#ff4d00]">SIGNAL LOST</span>
-      <h2 class="text-2xl font-extrabold text-white">GAME OVER</h2>
+  <!-- 게임 오버 모달 -->
+  <div id="gameOverOverlay" class="fixed inset-0 z-30 hidden items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md">
+    <div id="gameOverCard" class="w-full max-w-sm rounded-3xl bg-[#111520] text-white border border-white/15 p-5 sm:p-6 flex flex-col gap-4 text-center shadow-2xl">
+      <div>
+        <span class="font-mono-num text-[11px] font-bold tracking-widest text-[#FF4D6D]">SHIELD DEPLETED</span>
+        <h2 class="text-2xl font-black mt-0.5">게임 오버</h2>
+      </div>
 
-      <div class="grid grid-cols-2 gap-2.5 w-full">
-        <div class="bg-black/40 rounded-2xl p-3">
-          <div class="text-[10px] text-white/45">SCORE</div>
-          <div id="finalScoreText" class="font-mono-num text-xl font-bold text-white mt-0.5">0</div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="rounded-2xl bg-black/40 border border-white/10 p-3">
+          <div class="font-mono-num text-[10px] opacity-65">현재 점수</div>
+          <div id="goScoreVal" class="font-mono-num text-2xl font-black mt-0.5">0</div>
         </div>
-        <div class="bg-black/40 rounded-2xl p-3">
-          <div class="text-[10px] text-white/45">BEST</div>
-          <div id="bestScoreText" class="font-mono-num text-xl font-bold text-[#ff4d00] mt-0.5">0</div>
+        <div class="rounded-2xl bg-black/40 border border-white/10 p-3">
+          <div class="font-mono-num text-[10px] opacity-65">최고 점수</div>
+          <div id="goBestVal" class="font-mono-num text-2xl font-black text-[#38BDF8] mt-0.5">0</div>
         </div>
       </div>
 
-      <button id="continueAdBtn" type="button" class="w-full py-3.5 rounded-2xl bg-[#ff4d00] hover:bg-[#ff5f1a] font-bold text-xs text-white">
-        5초 광고 보고 이어하기 (+실드 2)
+      <!-- 전 세계 플레이어 예상 랭킹 -->
+      <div class="rounded-2xl bg-black/40 border border-white/10 px-4 py-3 flex items-center justify-between">
+        <div class="text-left">
+          <div class="font-mono-num text-[10px] opacity-65">전 세계 예상 랭킹</div>
+          <div id="goTopPercentVal" class="text-xs font-bold text-emerald-400 mt-0.5">상위 50.0%</div>
+        </div>
+        <div id="goRankVal" class="font-mono-num text-base font-black">#5,000 / 10,000</div>
+      </div>
+
+      <!-- 이어하기 버튼 (한 게임당 최대 2회 제한, 매회 5초 광고 시청 필수) -->
+      <button id="continueRunBtn" type="button" class="w-full py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] font-extrabold text-xs sm:text-sm text-slate-950 shadow-lg transition">
+        5초 광고 보고 이어하기 (남은 기회 2/2)
       </button>
 
-      <button id="retryBtn" type="button" class="w-full py-3 rounded-2xl bg-white/10 hover:bg-white/15 font-semibold text-xs text-white">
+      <!-- 향후 Google AdSense / AdMob 연동용 슬롯 컨테이너 -->
+      <div id="adSenseAdMobSlot" class="w-full min-h-[52px] rounded-2xl border border-dashed border-white/15 bg-black/30 px-3 py-2 flex items-center justify-center text-[11px] font-mono-num opacity-65">
+        <span>AD SLOT READY (Google AdSense / AdMob)</span>
+      </div>
+
+      <button id="restartGameBtn" type="button" class="w-full py-3 rounded-2xl bg-white/10 hover:bg-white/15 active:scale-[0.99] font-bold text-xs sm:text-sm transition">
         다시 시작
       </button>
     </div>
   </div>
 
-  <!-- Settings & Skins Modal -->
-  <div id="settingsModal" class="fixed inset-0 z-40 hidden items-center justify-center p-5 bg-black/80 backdrop-blur-md">
-    <div class="w-full max-w-sm bg-[#141418] border border-white/15 rounded-3xl p-5 flex flex-col gap-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-lg font-extrabold text-white">SETTINGS & SKINS</h3>
-        <button id="closeSettingsBtn" type="button" class="w-8 h-8 rounded-full bg-white/10 text-xs font-bold">✕</button>
+  <!-- 필수 5초 광고 카운트다운 오버레이 (1회차·2회차 이어하기 모두 5초 시청 필수) -->
+  <div id="adCountdownOverlay" class="fixed inset-0 z-50 hidden items-center justify-center p-4 sm:p-6 bg-black/95 backdrop-blur-md">
+    <div id="adCountdownCard" class="w-full max-w-sm rounded-3xl bg-[#111520] text-white border border-white/15 p-6 flex flex-col items-center gap-4 text-center shadow-2xl">
+      <div class="flex items-center justify-between w-full font-mono-num text-[11px]">
+        <span class="px-2.5 py-1 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/40 font-bold">
+          광고 시청 중
+        </span>
+        <span id="adAttemptLabel" class="opacity-70 font-bold">이어하기 1/2차</span>
       </div>
 
-      <div class="flex flex-col gap-2">
-        <div class="text-[11px] font-mono-num text-white/50">CORE SKINS</div>
-        <button data-skin="titanium" class="skin-btn w-full p-3 rounded-2xl bg-black/40 border border-[#ff4d00] flex items-center justify-between text-xs font-bold">
-          <span class="flex items-center gap-2">
-            <span class="w-3.5 h-3.5 rounded-full bg-[#ff4d00]"></span>
-            <span class="w-3.5 h-3.5 rounded-full bg-[#f2f4f8]"></span>
-            <span>STANDARD TITANIUM</span>
-          </span>
-          <span class="text-[#ff4d00]">ACTIVE</span>
-        </button>
-        <button data-skin="eclipse" class="skin-btn w-full p-3 rounded-2xl bg-black/40 border border-white/10 flex items-center justify-between text-xs font-bold">
-          <span class="flex items-center gap-2">
-            <span class="w-3.5 h-3.5 rounded-full bg-[#ff2a5f]"></span>
-            <span class="w-3.5 h-3.5 rounded-full bg-[#e2e8f0]"></span>
-            <span>SOLAR ECLIPSE</span>
-          </span>
-          <span id="skin-eclipse-status" class="px-2.5 py-1 rounded-lg bg-[#ff4d00] text-white text-[10px]">5s AD</span>
-        </button>
-        <button data-skin="cyber" class="skin-btn w-full p-3 rounded-2xl bg-black/40 border border-white/10 flex items-center justify-between text-xs font-bold">
-          <span class="flex items-center gap-2">
-            <span class="w-3.5 h-3.5 rounded-full bg-[#ff9500]"></span>
-            <span class="w-3.5 h-3.5 rounded-full bg-[#a5f3fc]"></span>
-            <span>CYBER PRISM</span>
-          </span>
-          <span id="skin-cyber-status" class="px-2.5 py-1 rounded-lg bg-[#ff4d00] text-white text-[10px]">5s AD</span>
-        </button>
+      <div class="w-20 h-20 rounded-full border-4 border-emerald-400/30 flex flex-col items-center justify-center bg-black/40">
+        <span id="adTimerNumber" class="font-mono-num text-2xl font-black text-emerald-400">5</span>
+        <span class="font-mono-num text-[10px] opacity-65">초</span>
       </div>
+
+      <div>
+        <h3 class="text-lg font-black">5초 광고 시청 후 이어하기 활성화</h3>
+        <p class="text-xs opacity-75 mt-1 leading-relaxed">
+          이어하기는 판당 최대 2회 가능하며, 매번 5초 광고 시청이 완료되어야 실드가 복구됩니다.
+        </p>
+      </div>
+
+      <button
+        id="adClaimContinueBtn"
+        type="button"
+        disabled
+        class="w-full py-3.5 px-4 rounded-2xl font-extrabold text-sm transition bg-white/10 text-white/40 cursor-not-allowed"
+      >
+        광고 시청 대기 중 (5초)
+      </button>
+
+      <button
+        id="adCancelBtn"
+        type="button"
+        class="w-full py-2.5 rounded-2xl bg-white/5 hover:bg-white/10 text-xs font-bold opacity-80 transition"
+      >
+        취소하고 게임 오버 화면으로
+      </button>
     </div>
   </div>
 
-  <!-- 5-Second Reward Ad Overlay -->
-  <div id="adModal" class="fixed inset-0 z-50 hidden items-center justify-center p-6 bg-black/95">
-    <div class="w-full max-w-xs bg-[#16161c] border border-white/15 rounded-3xl p-6 flex flex-col items-center gap-4 text-center">
-      <span class="font-mono-num text-[11px] font-bold text-[#ff4d00]">REWARD AD</span>
-      <p id="adTitleText" class="text-base font-bold text-white"></p>
-      <p class="text-xs text-white/60">광고 시청 완료 후 보상이 즉시 지급됩니다.</p>
-      <button id="adClaimBtn" type="button" disabled class="w-full py-3 rounded-2xl bg-white/15 font-mono-num font-bold text-sm text-white">
-        5s
+  <!-- 설정 모달 (다크/라이트 모드, 소리, 진동) -->
+  <div id="settingsOverlay" class="fixed inset-0 z-40 hidden items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md">
+    <div id="settingsCard" class="w-full max-w-sm rounded-3xl bg-[#111520] text-white border border-white/15 p-5 sm:p-6 flex flex-col gap-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-black">설정</h3>
+        <button id="settingsCloseBtn" type="button" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/15 font-bold text-xs flex items-center justify-center">
+          ✕
+        </button>
+      </div>
+
+      <!-- 다크 / 라이트 모드 전환 -->
+      <button id="themeToggleBtn" type="button" class="w-full py-3.5 px-4 rounded-2xl bg-black/35 border border-white/15 flex items-center justify-between text-xs font-bold transition">
+        <span>화면 테마</span>
+        <span id="themeStateBadge" class="px-2.5 py-1 rounded-lg font-mono-num text-[11px] font-extrabold bg-[#38BDF8]/20 text-[#38BDF8]">
+          다크 모드
+        </span>
+      </button>
+
+      <!-- 소리 토글 -->
+      <button id="setSoundBtn" type="button" class="w-full py-3.5 px-4 rounded-2xl bg-black/35 border border-white/15 flex items-center justify-between text-xs font-bold transition">
+        <span>효과음 (사운드)</span>
+        <span id="setSoundBadge" class="px-2.5 py-1 rounded-lg font-mono-num text-[11px] font-extrabold bg-emerald-400/20 text-emerald-400">
+          ON
+        </span>
+      </button>
+
+      <!-- 진동 토글 -->
+      <button id="setVibBtn" type="button" class="w-full py-3.5 px-4 rounded-2xl bg-black/35 border border-white/15 flex items-center justify-between text-xs font-bold transition">
+        <span>진동 피드백</span>
+        <span id="setVibBadge" class="px-2.5 py-1 rounded-lg font-mono-num text-[11px] font-extrabold bg-emerald-400/20 text-emerald-400">
+          ON
+        </span>
       </button>
     </div>
   </div>
 
   <script>
-    const SKINS = {
-      titanium: { n: '#ff4d00', s: '#f2f4f8' },
-      eclipse:  { n: '#ff2a5f', s: '#e2e8f0' },
-      cyber:    { n: '#ff9500', s: '#a5f3fc' }
-    };
+    (function () {
+      'use strict';
 
-    const canvas = document.getElementById('gameCanvas');
-    const ctx = canvas.getContext('2d');
+      // N극(#FF4D6D)과 S극(#38BDF8) 색상/라벨 정의
+      const POLES = {
+        N: { label: 'N극', color: '#FF4D6D' },
+        S: { label: 'S극', color: '#38BDF8' }
+      };
+      const ORB_ACCENT = '#10B981';
 
-    const poleBadge = document.getElementById('poleBadge');
-    const comboText = document.getElementById('comboText');
-    const scoreText = document.getElementById('scoreText');
-    const shieldsEls = [
-      document.getElementById('shield0'),
-      document.getElementById('shield1'),
-      document.getElementById('shield2')
-    ];
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
 
-    const langModal = document.getElementById('langModal');
-    const tutorialModal = document.getElementById('tutorialModal');
-    const gameOverModal = document.getElementById('gameOverModal');
-    const settingsModal = document.getElementById('settingsModal');
-    const adModal = document.getElementById('adModal');
+      const dom = {
+        poleBadge: document.getElementById('poleBadge'),
+        comboBadge: document.getElementById('comboBadge'),
+        scoreDisplay: document.getElementById('scoreDisplay'),
+        bestHudValue: document.getElementById('bestHudValue'),
+        shieldHudLabel: document.getElementById('shieldHudLabel'),
+        shieldPips: [
+          document.getElementById('shieldPip0'),
+          document.getElementById('shieldPip1'),
+          document.getElementById('shieldPip2')
+        ],
+        helpOpenBtn: document.getElementById('helpOpenBtn'),
+        settingsOpenBtn: document.getElementById('settingsOpenBtn'),
+        bottomSwitchContainer: document.getElementById('bottomSwitchContainer'),
+        bottomSwitchBtn: document.getElementById('bottomSwitchBtn'),
+        bottomSwitchLabel: document.getElementById('bottomSwitchLabel'),
+        bottomCurrentPole: document.getElementById('bottomCurrentPole'),
+        startOverlay: document.getElementById('startOverlay'),
+        startCard: document.getElementById('startCard'),
+        startSoundBtn: document.getElementById('startSoundBtn'),
+        startSoundState: document.getElementById('startSoundState'),
+        startVibBtn: document.getElementById('startVibBtn'),
+        startVibState: document.getElementById('startVibState'),
+        startThemeBtn: document.getElementById('startThemeBtn'),
+        startThemeState: document.getElementById('startThemeState'),
+        playNowBtn: document.getElementById('playNowBtn'),
+        gameOverOverlay: document.getElementById('gameOverOverlay'),
+        gameOverCard: document.getElementById('gameOverCard'),
+        goScoreVal: document.getElementById('goScoreVal'),
+        goBestVal: document.getElementById('goBestVal'),
+        goTopPercentVal: document.getElementById('goTopPercentVal'),
+        goRankVal: document.getElementById('goRankVal'),
+        continueRunBtn: document.getElementById('continueRunBtn'),
+        restartGameBtn: document.getElementById('restartGameBtn'),
+        adCountdownOverlay: document.getElementById('adCountdownOverlay'),
+        adCountdownCard: document.getElementById('adCountdownCard'),
+        adAttemptLabel: document.getElementById('adAttemptLabel'),
+        adTimerNumber: document.getElementById('adTimerNumber'),
+        adClaimContinueBtn: document.getElementById('adClaimContinueBtn'),
+        adCancelBtn: document.getElementById('adCancelBtn'),
+        settingsOverlay: document.getElementById('settingsOverlay'),
+        settingsCard: document.getElementById('settingsCard'),
+        settingsCloseBtn: document.getElementById('settingsCloseBtn'),
+        themeToggleBtn: document.getElementById('themeToggleBtn'),
+        themeStateBadge: document.getElementById('themeStateBadge'),
+        setSoundBtn: document.getElementById('setSoundBtn'),
+        setSoundBadge: document.getElementById('setSoundBadge'),
+        setVibBtn: document.getElementById('setVibBtn'),
+        setVibBadge: document.getElementById('setVibBadge')
+      };
 
-    let viewW = window.innerWidth;
-    let viewH = window.innerHeight;
+      const savedBest = Number(localStorage.getItem('magnet_switch_best_ko') || 0);
 
-    const game = {
-      mode: 'LANG', // LANG | TUTORIAL | PLAYING | GAME_OVER
-      polarity: 'N',
-      lastFlip: 0,
-      score: 0,
-      best: Number(localStorage.getItem('magnet_best') || 0),
-      combo: 0,
-      shields: 3,
-      usedContinue: false,
-      skinId: 'titanium',
-      unlockedSkins: new Set(['titanium']),
-      rotation: 0,
-      spawnTimer: 0.5,
-      projectiles: [],
-      particles: [],
-      shockwaves: [],
-      adCallback: null
-    };
+      // 중앙 게임 상태 객체
+      const state = {
+        phase: 'START', // 'START' | 'PLAYING' | 'PAUSED' | 'AD_WAIT' | 'GAME_OVER'
+        darkMode: true,
+        soundEnabled: true,
+        vibrationEnabled: true,
+        polarity: 'N', // 'N' | 'S'
+        lastFlipAt: 0,
+        score: 0,
+        bestScore: Number.isFinite(savedBest) ? savedBest : 0,
+        combo: 0,
+        shields: 3,
+        maxShields: 3,
+        continuesUsed: 0,
+        maxContinues: 2,
+        adSecondsLeft: 5,
+        adReady: false,
+        spawnTimer: 0.55,
+        shake: 0,
+        corePulse: 0,
+        projectiles: [],
+        particles: [],
+        shockwaves: [],
+        popups: []
+      };
 
-    function resize() {
-      const dpr = Math.max(window.devicePixelRatio || 1, 2);
-      viewW = window.innerWidth;
-      viewH = window.innerHeight;
-      canvas.width = Math.round(viewW * dpr);
-      canvas.height = Math.round(viewH * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    window.addEventListener('resize', resize);
-    resize();
+      let viewW = window.innerWidth;
+      let viewH = window.innerHeight;
+      let adIntervalId = null;
 
-    function activePalette() {
-      const sk = SKINS[game.skinId] || SKINS.titanium;
-      return game.polarity === 'N' ? sk.n : sk.s;
-    }
+      // Web Audio 기반 합성 효과음 엔진
+      const SoundFX = (() => {
+        let audioCtx = null;
 
-    function syncHud() {
-      const color = activePalette();
-      poleBadge.textContent = game.polarity === 'N' ? 'N극' : 'S극';
-      poleBadge.style.color = color;
-      poleBadge.style.borderColor = color + '88';
-      poleBadge.style.backgroundColor = color + '22';
-
-      scoreText.textContent = String(game.score).padStart(4, '0');
-      if (game.combo > 1) {
-        comboText.textContent = `${game.combo}x COMBO`;
-        comboText.style.color = color;
-        comboText.classList.remove('hidden');
-      } else {
-        comboText.classList.add('hidden');
-      }
-
-      shieldsEls.forEach((el, idx) => {
-        el.style.backgroundColor = idx < game.shields ? '#f2f4f8' : 'rgba(255,255,255,0.15)';
-      });
-    }
-
-    function flipPolarity() {
-      if (game.mode !== 'PLAYING') return;
-      game.polarity = game.polarity === 'N' ? 'S' : 'N';
-      game.lastFlip = performance.now();
-      const cx = viewW / 2;
-      const cy = viewH / 2;
-      const coreR = Math.min(viewW, viewH) * 0.1;
-      game.shockwaves.push({ radius: coreR * 0.9, maxRadius: coreR * 2.2, color: activePalette(), alpha: 0.5 });
-      syncHud();
-    }
-
-    function resetGame() {
-      game.polarity = 'N';
-      game.score = 0;
-      game.combo = 0;
-      game.shields = 3;
-      game.usedContinue = false;
-      game.spawnTimer = 0.5;
-      game.projectiles = [];
-      game.particles = [];
-      game.shockwaves = [];
-      game.mode = 'PLAYING';
-      tutorialModal.classList.add('hidden');
-      tutorialModal.classList.remove('flex');
-      gameOverModal.classList.add('hidden');
-      gameOverModal.classList.remove('flex');
-      syncHud();
-    }
-
-    function openRewardAd(title, onReward) {
-      game.adCallback = onReward;
-      document.getElementById('adTitleText').textContent = title;
-      const claimBtn = document.getElementById('adClaimBtn');
-      let sec = 5;
-      claimBtn.disabled = true;
-      claimBtn.textContent = `${sec}s`;
-      claimBtn.className = 'w-full py-3 rounded-2xl bg-white/15 font-mono-num font-bold text-sm text-white';
-      adModal.classList.remove('hidden');
-      adModal.classList.add('flex');
-
-      const timer = setInterval(() => {
-        sec -= 1;
-        if (sec > 0) {
-          claimBtn.textContent = `${sec}s`;
-        } else {
-          clearInterval(timer);
-          claimBtn.disabled = false;
-          claimBtn.textContent = 'OK ✕';
-          claimBtn.className = 'w-full py-3 rounded-2xl bg-[#ff4d00] font-mono-num font-bold text-sm text-white';
-        }
-      }, 1000);
-    }
-
-    document.getElementById('adClaimBtn').addEventListener('click', () => {
-      adModal.classList.add('hidden');
-      adModal.classList.remove('flex');
-      if (typeof game.adCallback === 'function') {
-        const fn = game.adCallback;
-        game.adCallback = null;
-        fn();
-      }
-    });
-
-    document.querySelectorAll('.lang-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        langModal.classList.add('hidden');
-        game.mode = 'TUTORIAL';
-        tutorialModal.classList.remove('hidden');
-        tutorialModal.classList.add('flex');
-      });
-    });
-
-    document.getElementById('demoFlipBtn').addEventListener('click', () => {
-      const label = document.getElementById('demoPoleLabel');
-      const btn = document.getElementById('demoFlipBtn');
-      const next = label.textContent === 'N' ? 'S' : 'N';
-      label.textContent = next;
-      const col = next === 'N' ? '#ff4d00' : '#f2f4f8';
-      label.style.color = col;
-      btn.style.borderColor = col;
-    });
-
-    document.getElementById('startGameBtn').addEventListener('click', resetGame);
-    document.getElementById('retryBtn').addEventListener('click', resetGame);
-    document.getElementById('helpBtn').addEventListener('click', () => {
-      if (game.mode === 'LANG') return;
-      game.mode = 'TUTORIAL';
-      tutorialModal.classList.remove('hidden');
-      tutorialModal.classList.add('flex');
-    });
-
-    document.getElementById('settingsBtn').addEventListener('click', () => {
-      if (game.mode === 'LANG') return;
-      settingsModal.classList.remove('hidden');
-      settingsModal.classList.add('flex');
-    });
-    document.getElementById('closeSettingsBtn').addEventListener('click', () => {
-      settingsModal.classList.add('hidden');
-      settingsModal.classList.remove('flex');
-    });
-
-    document.querySelectorAll('.skin-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.skin;
-        if (game.unlockedSkins.has(id)) {
-          game.skinId = id;
-          syncHud();
-        } else {
-          settingsModal.classList.add('hidden');
-          settingsModal.classList.remove('flex');
-          openRewardAd(`UNLOCK SKIN: ${id.toUpperCase()}`, () => {
-            game.unlockedSkins.add(id);
-            game.skinId = id;
-            const statusEl = document.getElementById(`skin-${id}-status`);
-            if (statusEl) {
-              statusEl.textContent = 'ACTIVE';
-              statusEl.className = 'text-[#ff4d00] text-[10px]';
+        function ensureCtx() {
+          if (!state.soundEnabled) return null;
+          try {
+            if (!audioCtx) {
+              const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+              if (AudioContextCtor) {
+                audioCtx = new AudioContextCtor();
+              }
             }
-            settingsModal.classList.remove('hidden');
-            settingsModal.classList.add('flex');
-            syncHud();
+            if (audioCtx && audioCtx.state === 'suspended') {
+              audioCtx.resume().catch(() => {});
+            }
+            return audioCtx;
+          } catch (_) {
+            return null;
+          }
+        }
+
+        function tone(freqStart, freqEnd, duration, waveType, gainPeak) {
+          const ac = ensureCtx();
+          if (!ac) return;
+          try {
+            const now = ac.currentTime;
+            const osc = ac.createOscillator();
+            const gain = ac.createGain();
+            osc.type = waveType;
+            osc.frequency.setValueAtTime(freqStart, now);
+            if (freqEnd && freqEnd !== freqStart) {
+              osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+            }
+            gain.gain.setValueAtTime(gainPeak, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+            osc.connect(gain);
+            gain.connect(ac.destination);
+            osc.start(now);
+            osc.stop(now + duration);
+          } catch (_) {}
+        }
+
+        return {
+          flip(isNorth) {
+            tone(isNorth ? 420 : 330, isNorth ? 650 : 220, 0.075, 'triangle', 0.08);
+          },
+          parry(isPerfect) {
+            tone(isPerfect ? 760 : 520, isPerfect ? 1160 : 700, isPerfect ? 0.14 : 0.09, 'sine', 0.09);
+          },
+          orb() {
+            tone(520, 980, 0.18, 'sine', 0.09);
+          },
+          mismatch() {
+            tone(240, 145, 0.14, 'triangle', 0.07);
+          },
+          hit() {
+            tone(195, 65, 0.22, 'sawtooth', 0.09);
+          },
+          gameOver() {
+            tone(260, 75, 0.34, 'sawtooth', 0.1);
+          }
+        };
+      })();
+
+      function vibrateDevice(pattern) {
+        if (!state.vibrationEnabled) return;
+        try {
+          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            navigator.vibrate(pattern);
+          }
+        } catch (_) {}
+      }
+
+      function handleResize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        viewW = Math.max(320, window.innerWidth);
+        viewH = Math.max(480, window.innerHeight);
+        canvas.width = Math.floor(viewW * dpr);
+        canvas.height = Math.floor(viewH * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      window.addEventListener('resize', handleResize);
+      handleResize();
+
+      // 하단 SWITCH 버튼 영역과 겹치지 않도록 중앙 코어 위치 계산
+      function getCoreGeometry() {
+        const reserveBottom = state.phase === 'PLAYING' ? 96 : 24;
+        const usableH = Math.max(240, viewH - reserveBottom);
+        return {
+          cx: viewW * 0.5,
+          cy: Math.max(132, usableH * 0.52),
+          coreRadius: Math.min(viewW, usableH) * 0.095
+        };
+      }
+
+      // 전 세계 플레이어 기준 예상 순위 및 상위 백분위 계산
+      function estimateGlobalRank(score) {
+        const totalPlayers = 10000;
+        const safeScore = Math.max(0, Number(score) || 0);
+        const topPercent = Math.max(0.1, Math.min(99.9, Number((100 / (1 + safeScore / 650)).toFixed(1))));
+        const rank = Math.max(1, Math.min(totalPlayers, Math.round((topPercent / 100) * totalPlayers)));
+        return { rank, totalPlayers, topPercent };
+      }
+
+      function addPopup(x, y, text, color) {
+        state.popups.push({ x, y, text, color, life: 1 });
+      }
+
+      function addBurst(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+          const speed = 130 + Math.random() * 230;
+          state.particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            radius: 3 + Math.random() * 3,
+            color,
+            life: 1
           });
         }
-      });
-    });
-
-    document.getElementById('continueAdBtn').addEventListener('click', () => {
-      if (game.usedContinue) return;
-      openRewardAd('RESTORE SHIELD & CONTINUE', () => {
-        game.usedContinue = true;
-        game.shields = 2;
-        game.projectiles = [];
-        game.mode = 'PLAYING';
-        gameOverModal.classList.add('hidden');
-        gameOverModal.classList.remove('flex');
-        syncHud();
-      });
-    });
-
-    canvas.addEventListener('pointerdown', (e) => {
-      if (e.button !== undefined && e.button !== 0) return;
-      flipPolarity();
-    });
-
-    window.addEventListener('keydown', (e) => {
-      if (e.code === 'Space') {
-        e.preventDefault();
-        flipPolarity();
       }
-    });
 
-    function update(dt) {
-      if (game.mode !== 'PLAYING') return;
-      const cx = viewW / 2;
-      const cy = viewH / 2;
-      const coreR = Math.min(viewW, viewH) * 0.1;
-      const parryR = coreR * 2.2;
-      const sk = SKINS[game.skinId] || SKINS.titanium;
+      // HUD, 버튼, 모달, 랭킹, 5초 광고 카운트다운 동기화
+      function syncUI() {
+        const isN = state.polarity === 'N';
+        const activePole = isN ? POLES.N : POLES.S;
+        const nextPole = isN ? POLES.S : POLES.N;
 
-      game.rotation += dt * (game.polarity === 'N' ? 65 : -65);
+        document.documentElement.classList.toggle('light-mode', !state.darkMode);
 
-      game.spawnTimer -= dt;
-      if (game.spawnTimer <= 0) {
-        const angle = Math.random() * Math.PI * 2;
-        const dist = Math.hypot(viewW, viewH) * 0.55 + 50;
-        const speed = Math.min(720, 340 + game.score * 0.06);
-        const isEnergy = Math.random() < (game.shields < 3 ? 0.22 : 0.08);
-        const pol = Math.random() < 0.5 ? 'N' : 'S';
-        game.projectiles.push({
-          x: cx + Math.cos(angle) * dist,
-          y: cy + Math.sin(angle) * dist,
-          vx: -Math.cos(angle) * speed,
-          vy: -Math.sin(angle) * speed,
-          polarity: pol,
-          isEnergy,
-          radius: 16,
-          repelled: false,
-          alpha: 1
+        [dom.startCard, dom.gameOverCard, dom.adCountdownCard, dom.settingsCard].forEach((card) => {
+          if (!card) return;
+          if (state.darkMode) {
+            card.classList.remove('bg-white', 'text-slate-900', 'border-slate-200');
+            card.classList.add('bg-[#111520]', 'text-white', 'border-white/15');
+          } else {
+            card.classList.remove('bg-[#111520]', 'text-white', 'border-white/15');
+            card.classList.add('bg-white', 'text-slate-900', 'border-slate-200');
+          }
         });
-        game.spawnTimer = Math.max(0.55, 1.25 - game.score * 0.00012);
-      }
 
-      for (let i = game.shockwaves.length - 1; i >= 0; i--) {
-        const sw = game.shockwaves[i];
-        sw.radius += (sw.maxRadius - sw.radius) * Math.min(1, dt * 11);
-        sw.alpha -= dt * 1.8;
-        if (sw.alpha <= 0) game.shockwaves.splice(i, 1);
-      }
+        dom.poleBadge.textContent = activePole.label;
+        dom.poleBadge.style.color = activePole.color;
+        dom.poleBadge.style.borderColor = `${activePole.color}88`;
+        dom.poleBadge.style.backgroundColor = `${activePole.color}22`;
 
-      for (let i = game.particles.length - 1; i >= 0; i--) {
-        const p = game.particles[i];
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.life -= dt * 2.2;
-        if (p.life <= 0) game.particles.splice(i, 1);
-      }
-
-      const now = performance.now();
-      for (let i = game.projectiles.length - 1; i >= 0; i--) {
-        const proj = game.projectiles[i];
-        proj.x += proj.vx * dt;
-        proj.y += proj.vy * dt;
-
-        if (proj.repelled) {
-          proj.alpha -= dt * 2.5;
-          if (proj.alpha <= 0) game.projectiles.splice(i, 1);
-          continue;
+        if (state.combo > 1) {
+          dom.comboBadge.textContent = `${state.combo}x 콤보`;
+          dom.comboBadge.style.color = activePole.color;
+          dom.comboBadge.classList.remove('hidden');
+        } else {
+          dom.comboBadge.classList.add('hidden');
         }
 
-        const dist = Math.hypot(proj.x - cx, proj.y - cy);
-        const samePol = proj.polarity === game.polarity;
+        dom.scoreDisplay.textContent = String(state.score).padStart(4, '0');
+        dom.bestHudValue.textContent = String(state.bestScore).padStart(4, '0');
+        dom.shieldHudLabel.textContent = `실드 ${state.shields}/${state.maxShields}`;
 
-        if (dist <= coreR + proj.radius) {
-          if (proj.isEnergy) {
-            if (!samePol) {
-              game.shields = Math.min(3, game.shields + 1);
-              game.combo += 1;
-              game.score += 150 + game.combo * 10;
-              game.shockwaves.push({ radius: coreR, maxRadius: parryR * 1.25, color: '#00e599', alpha: 0.8 });
-              game.projectiles.splice(i, 1);
-              syncHud();
-            } else {
-              proj.repelled = true;
-              proj.vx = -proj.vx * 1.8;
-              proj.vy = -proj.vy * 1.8;
-            }
-          } else if (samePol) {
-            const isPerfect = (now - game.lastFlip) <= 220;
-            proj.repelled = true;
-            proj.vx = -proj.vx * 2.2;
-            proj.vy = -proj.vy * 2.2;
-            game.combo += 1;
-            game.score += (isPerfect ? 250 : 100) + Math.min(game.combo * 15, 300);
+        dom.shieldPips.forEach((pip, idx) => {
+          const filled = idx < state.shields;
+          pip.style.backgroundColor = filled
+            ? ORB_ACCENT
+            : (state.darkMode ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.14)');
+          pip.style.transform = filled ? 'scaleY(1)' : 'scaleY(0.75)';
+        });
 
-            const col = proj.polarity === 'N' ? sk.n : sk.s;
-            for (let k = 0; k < (isPerfect ? 14 : 7); k++) {
-              const a = (Math.PI * 2 * k) / 14 + Math.random() * 0.3;
-              const spd = 160 + Math.random() * 240;
-              game.particles.push({ x: proj.x, y: proj.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, size: 3.5, color: col, life: 1 });
-            }
-            syncHud();
-          } else {
-            game.shields -= 1;
-            game.combo = 0;
-            game.projectiles.splice(i, 1);
-            syncHud();
-            if (game.shields <= 0) {
-              game.mode = 'GAME_OVER';
-              if (game.score > game.best) {
-                game.best = game.score;
-                localStorage.setItem('magnet_best', String(game.best));
+        const showSwitch = state.phase === 'PLAYING';
+        dom.bottomSwitchContainer.classList.toggle('hidden', !showSwitch);
+        dom.bottomSwitchContainer.classList.toggle('flex', showSwitch);
+
+        dom.bottomSwitchLabel.textContent = `SWITCH ${activePole.label.charAt(0)} → ${nextPole.label.charAt(0)}`;
+        dom.bottomSwitchLabel.style.color = activePole.color;
+        dom.bottomSwitchBtn.style.borderColor = activePole.color;
+        dom.bottomSwitchBtn.style.backgroundColor = state.darkMode
+          ? 'rgba(17, 21, 32, 0.96)'
+          : 'rgba(255, 255, 255, 0.96)';
+        dom.bottomCurrentPole.textContent = activePole.label;
+        dom.bottomCurrentPole.style.color = activePole.color;
+        dom.bottomCurrentPole.style.borderColor = `${activePole.color}66`;
+        dom.bottomCurrentPole.style.backgroundColor = `${activePole.color}22`;
+
+        const soundText = state.soundEnabled ? 'ON' : 'OFF';
+        const vibText = state.vibrationEnabled ? 'ON' : 'OFF';
+        const themeShort = state.darkMode ? '다크' : '라이트';
+        const themeFull = state.darkMode ? '다크 모드' : '라이트 모드';
+
+        dom.startSoundState.textContent = soundText;
+        dom.startSoundState.className = state.soundEnabled
+          ? 'font-mono-num text-[11px] font-extrabold text-emerald-400'
+          : 'font-mono-num text-[11px] font-extrabold opacity-50';
+
+        dom.startVibState.textContent = vibText;
+        dom.startVibState.className = state.vibrationEnabled
+          ? 'font-mono-num text-[11px] font-extrabold text-emerald-400'
+          : 'font-mono-num text-[11px] font-extrabold opacity-50';
+
+        dom.startThemeState.textContent = themeShort;
+
+        dom.themeStateBadge.textContent = themeFull;
+        dom.setSoundBadge.textContent = soundText;
+        dom.setVibBadge.textContent = vibText;
+
+        dom.goScoreVal.textContent = String(state.score);
+        dom.goBestVal.textContent = String(state.bestScore);
+
+        const rankData = estimateGlobalRank(state.score);
+        dom.goTopPercentVal.textContent = `상위 ${rankData.topPercent.toFixed(1)}%`;
+        dom.goRankVal.textContent = `#${rankData.rank.toLocaleString()} / ${rankData.totalPlayers.toLocaleString()}`;
+
+        const remaining = Math.max(0, state.maxContinues - state.continuesUsed);
+        if (remaining > 0) {
+          dom.continueRunBtn.classList.remove('hidden');
+          dom.continueRunBtn.textContent = `5초 광고 보고 이어하기 (남은 기회 ${remaining}/${state.maxContinues})`;
+        } else {
+          dom.continueRunBtn.classList.add('hidden');
+        }
+
+        const nextAttemptNumber = Math.min(state.maxContinues, state.continuesUsed + 1);
+        dom.adAttemptLabel.textContent = `이어하기 ${nextAttemptNumber}/${state.maxContinues}차`;
+        dom.adTimerNumber.textContent = String(Math.max(0, state.adSecondsLeft));
+
+        if (state.adReady) {
+          dom.adClaimContinueBtn.disabled = false;
+          dom.adClaimContinueBtn.textContent = '5초 광고 시청 완료 • 이어하기';
+          dom.adClaimContinueBtn.className =
+            'w-full py-3.5 px-4 rounded-2xl font-extrabold text-sm transition bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 shadow-lg cursor-pointer';
+        } else {
+          dom.adClaimContinueBtn.disabled = true;
+          dom.adClaimContinueBtn.textContent = `광고 시청 대기 중 (${state.adSecondsLeft}초)`;
+          dom.adClaimContinueBtn.className =
+            'w-full py-3.5 px-4 rounded-2xl font-extrabold text-sm transition bg-white/10 text-white/40 cursor-not-allowed';
+        }
+      }
+
+      // N극 / S극 반전 처리
+      function flipPolarity() {
+        if (state.phase !== 'PLAYING') return;
+        state.polarity = state.polarity === 'N' ? 'S' : 'N';
+        state.lastFlipAt = performance.now();
+        state.corePulse = 1;
+
+        const { cx, cy, coreRadius } = getCoreGeometry();
+        const activeColor = state.polarity === 'N' ? POLES.N.color : POLES.S.color;
+        state.shockwaves.push({
+          x: cx,
+          y: cy,
+          radius: coreRadius * 0.95,
+          maxRadius: coreRadius * 2.35,
+          color: activeColor,
+          alpha: 0.65
+        });
+
+        SoundFX.flip(state.polarity === 'N');
+        vibrateDevice(12);
+        syncUI();
+      }
+
+      function startNewGame() {
+        clearAdTimer();
+        state.polarity = 'N';
+        state.lastFlipAt = 0;
+        state.score = 0;
+        state.combo = 0;
+        state.shields = state.maxShields;
+        state.continuesUsed = 0;
+        state.adSecondsLeft = 5;
+        state.adReady = false;
+        state.spawnTimer = 0.5;
+        state.shake = 0;
+        state.corePulse = 0;
+        state.projectiles = [];
+        state.particles = [];
+        state.shockwaves = [];
+        state.popups = [];
+        state.phase = 'PLAYING';
+
+        dom.startOverlay.classList.add('hidden');
+        dom.startOverlay.classList.remove('flex');
+        dom.gameOverOverlay.classList.add('hidden');
+        dom.gameOverOverlay.classList.remove('flex');
+        dom.adCountdownOverlay.classList.add('hidden');
+        dom.adCountdownOverlay.classList.remove('flex');
+        syncUI();
+      }
+
+      function clearAdTimer() {
+        if (adIntervalId !== null) {
+          clearInterval(adIntervalId);
+          adIntervalId = null;
+        }
+      }
+
+      // 이어하기 1회차 및 2회차 모두 5초 광고 카운트다운 수행
+      function beginContinueAdCountdown() {
+        if (state.continuesUsed >= state.maxContinues) return;
+        clearAdTimer();
+        state.phase = 'AD_WAIT';
+        state.adSecondsLeft = 5;
+        state.adReady = false;
+        syncUI();
+
+        dom.adCountdownOverlay.classList.remove('hidden');
+        dom.adCountdownOverlay.classList.add('flex');
+
+        adIntervalId = setInterval(() => {
+          state.adSecondsLeft -= 1;
+          if (state.adSecondsLeft <= 0) {
+            state.adSecondsLeft = 0;
+            state.adReady = true;
+            clearAdTimer();
+          }
+          syncUI();
+        }, 1000);
+      }
+
+      function cancelContinueAd() {
+        clearAdTimer();
+        state.adSecondsLeft = 5;
+        state.adReady = false;
+        state.phase = 'GAME_OVER';
+        dom.adCountdownOverlay.classList.add('hidden');
+        dom.adCountdownOverlay.classList.remove('flex');
+        syncUI();
+      }
+
+      function completeContinueAfterAd() {
+        if (!state.adReady || state.continuesUsed >= state.maxContinues) return;
+        clearAdTimer();
+        state.continuesUsed += 1;
+        state.adSecondsLeft = 5;
+        state.adReady = false;
+        state.shields = Math.max(1, Math.min(state.maxShields, state.shields + 2));
+        state.combo = 0;
+        state.projectiles = [];
+        state.phase = 'PLAYING';
+
+        const { cx, cy, coreRadius } = getCoreGeometry();
+        state.shockwaves.push({
+          x: cx,
+          y: cy,
+          radius: coreRadius,
+          maxRadius: coreRadius * 3,
+          color: ORB_ACCENT,
+          alpha: 0.9
+        });
+
+        SoundFX.orb();
+        vibrateDevice([15, 20, 15]);
+        dom.adCountdownOverlay.classList.add('hidden');
+        dom.adCountdownOverlay.classList.remove('flex');
+        dom.gameOverOverlay.classList.add('hidden');
+        dom.gameOverOverlay.classList.remove('flex');
+        syncUI();
+      }
+
+      function triggerGameOver() {
+        state.phase = 'GAME_OVER';
+        if (state.score > state.bestScore) {
+          state.bestScore = state.score;
+          try {
+            localStorage.setItem('magnet_switch_best_ko', String(state.bestScore));
+          } catch (_) {}
+        }
+        SoundFX.gameOver();
+        vibrateDevice([40, 20, 40]);
+        syncUI();
+        dom.gameOverOverlay.classList.remove('hidden');
+        dom.gameOverOverlay.classList.add('flex');
+      }
+
+      function openSettings() {
+        if (state.phase === 'AD_WAIT') return;
+        if (state.phase === 'PLAYING') {
+          state.phase = 'PAUSED';
+        }
+        syncUI();
+        dom.settingsOverlay.classList.remove('hidden');
+        dom.settingsOverlay.classList.add('flex');
+      }
+
+      function closeSettings() {
+        dom.settingsOverlay.classList.add('hidden');
+        dom.settingsOverlay.classList.remove('flex');
+        if (state.phase === 'PAUSED') {
+          state.phase = 'PLAYING';
+        }
+        syncUI();
+      }
+
+      function toggleSound() {
+        state.soundEnabled = !state.soundEnabled;
+        if (state.soundEnabled) SoundFX.flip(true);
+        syncUI();
+      }
+
+      function toggleVibration() {
+        state.vibrationEnabled = !state.vibrationEnabled;
+        if (state.vibrationEnabled) vibrateDevice(16);
+        syncUI();
+      }
+
+      function toggleTheme() {
+        state.darkMode = !state.darkMode;
+        SoundFX.flip(state.darkMode);
+        syncUI();
+      }
+
+      // UI 버튼 이벤트 등록
+      dom.startSoundBtn.addEventListener('click', toggleSound);
+      dom.setSoundBtn.addEventListener('click', toggleSound);
+      dom.startVibBtn.addEventListener('click', toggleVibration);
+      dom.setVibBtn.addEventListener('click', toggleVibration);
+      dom.startThemeBtn.addEventListener('click', toggleTheme);
+      dom.themeToggleBtn.addEventListener('click', toggleTheme);
+
+      dom.playNowBtn.addEventListener('click', startNewGame);
+      dom.restartGameBtn.addEventListener('click', startNewGame);
+      dom.continueRunBtn.addEventListener('click', beginContinueAdCountdown);
+      dom.adClaimContinueBtn.addEventListener('click', completeContinueAfterAd);
+      dom.adCancelBtn.addEventListener('click', cancelContinueAd);
+
+      dom.settingsOpenBtn.addEventListener('click', openSettings);
+      dom.settingsCloseBtn.addEventListener('click', closeSettings);
+      dom.helpOpenBtn.addEventListener('click', () => {
+        if (state.phase === 'AD_WAIT') return;
+        if (state.phase === 'PLAYING') {
+          state.phase = 'PAUSED';
+        }
+        dom.startOverlay.classList.remove('hidden');
+        dom.startOverlay.classList.add('flex');
+        syncUI();
+      });
+
+      // 하단 전용 SWITCH 버튼 (엄지가 중앙을 가리지 않도록 하단에서 즉시 극성 반전)
+      dom.bottomSwitchBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        flipPolarity();
+      });
+
+      // 캔버스 탭/클릭 및 스페이스바 조작
+      canvas.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        flipPolarity();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (state.phase === 'PLAYING') {
+            flipPolarity();
+          }
+        }
+      });
+
+      // 게임 루프 업데이트 (파편 생성, 극성 일치 패링, 극성 기반 실드 오브 흡수/불일치 반발)
+      function update(dt) {
+        if (state.corePulse > 0) {
+          state.corePulse = Math.max(0, state.corePulse - dt * 4.5);
+        }
+        if (state.shake > 0) {
+          state.shake = Math.max(0, state.shake - dt * 28);
+        }
+
+        for (let i = state.shockwaves.length - 1; i >= 0; i--) {
+          const sw = state.shockwaves[i];
+          sw.radius += (sw.maxRadius - sw.radius) * Math.min(1, dt * 11);
+          sw.alpha -= dt * 1.9;
+          if (sw.alpha <= 0) state.shockwaves.splice(i, 1);
+        }
+
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const pt = state.particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.vx *= 0.96;
+          pt.vy *= 0.96;
+          pt.life -= dt * 2.1;
+          if (pt.life <= 0) state.particles.splice(i, 1);
+        }
+
+        for (let i = state.popups.length - 1; i >= 0; i--) {
+          const pop = state.popups[i];
+          pop.y -= dt * 46;
+          pop.life -= dt * 1.5;
+          if (pop.life <= 0) state.popups.splice(i, 1);
+        }
+
+        if (state.phase !== 'PLAYING') return;
+
+        const { cx, cy, coreRadius } = getCoreGeometry();
+        const parryRadius = coreRadius * 2.25;
+
+        state.spawnTimer -= dt;
+        if (state.spawnTimer <= 0) {
+          const angle = Math.random() * Math.PI * 2;
+          const dist = Math.hypot(viewW, viewH) * 0.56 + 44;
+          const speed = Math.min(680, 310 + state.score * 0.055);
+          const isOrb = Math.random() < (state.shields < state.maxShields ? 0.24 : 0.1);
+          const pol = Math.random() < 0.5 ? 'N' : 'S';
+
+          state.projectiles.push({
+            x: cx + Math.cos(angle) * dist,
+            y: cy + Math.sin(angle) * dist,
+            vx: -Math.cos(angle) * speed,
+            vy: -Math.sin(angle) * speed,
+            polarity: pol,
+            isOrb,
+            radius: isOrb ? 17 : 16,
+            repelled: false,
+            mismatched: false,
+            alpha: 1
+          });
+
+          state.spawnTimer = Math.max(0.54, 1.24 - state.score * 0.00011);
+        }
+
+        const now = performance.now();
+
+        for (let i = state.projectiles.length - 1; i >= 0; i--) {
+          const p = state.projectiles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+
+          if (p.repelled) {
+            p.alpha -= dt * 2.4;
+            if (p.alpha <= 0) state.projectiles.splice(i, 1);
+            continue;
+          }
+
+          const dist = Math.hypot(p.x - cx, p.y - cy);
+          if (dist <= coreRadius + p.radius) {
+            if (p.isOrb) {
+              // 실드 오브도 자신의 극성(N/S)과 현재 코어 극성이 일치할 때만 흡수됨
+              if (p.polarity === state.polarity) {
+                SoundFX.orb();
+                vibrateDevice([14, 20, 14]);
+                state.shields = Math.min(state.maxShields, state.shields + 1);
+                state.combo += 1;
+                const orbPts = 120 + state.combo * 10;
+                state.score += orbPts;
+                addPopup(cx, cy - coreRadius - 14, `+SHIELD (+${orbPts})`, ORB_ACCENT);
+                state.shockwaves.push({
+                  x: cx,
+                  y: cy,
+                  radius: coreRadius,
+                  maxRadius: parryRadius * 1.2,
+                  color: ORB_ACCENT,
+                  alpha: 0.8
+                });
+                addBurst(p.x, p.y, ORB_ACCENT, 12);
+                state.projectiles.splice(i, 1);
+                syncUI();
+              } else {
+                // 극성이 다르면 흡수되지 않고 튕겨 나감
+                p.repelled = true;
+                p.mismatched = true;
+                p.vx = -p.vx * 1.85;
+                p.vy = -p.vy * 1.85;
+                SoundFX.mismatch();
+                vibrateDevice(18);
+                addPopup(p.x, p.y - 12, `극성 불일치 (${p.polarity}극 필요)`, '#94A3B8');
+                addBurst(p.x, p.y, '#94A3B8', 6);
               }
-              document.getElementById('finalScoreText').textContent = String(game.score);
-              document.getElementById('bestScoreText').textContent = String(game.best);
-              const contBtn = document.getElementById('continueAdBtn');
-              contBtn.classList.toggle('hidden', game.usedContinue);
-              gameOverModal.classList.remove('hidden');
-              gameOverModal.classList.add('flex');
-              break;
+            } else if (p.polarity === state.polarity) {
+              const isPerfect = (now - state.lastFlipAt) <= 220;
+              const pts = (isPerfect ? 250 : 100) + Math.min(state.combo * 15, 300);
+              state.combo += 1;
+              state.score += pts;
+              p.repelled = true;
+              p.vx = -p.vx * 2.25;
+              p.vy = -p.vy * 2.25;
+
+              const shardColor = p.polarity === 'N' ? POLES.N.color : POLES.S.color;
+              SoundFX.parry(isPerfect);
+              vibrateDevice(isPerfect ? [24, 12, 24] : 12);
+
+              if (isPerfect) {
+                state.shake = Math.max(state.shake, 5);
+                addPopup(p.x, p.y - 12, `퍼펙트 +${pts}`, '#FACC15');
+                state.shockwaves.push({
+                  x: cx,
+                  y: cy,
+                  radius: coreRadius,
+                  maxRadius: parryRadius * 1.35,
+                  color: shardColor,
+                  alpha: 0.75
+                });
+                addBurst(p.x, p.y, shardColor, 14);
+              } else {
+                addPopup(p.x, p.y - 10, `반발 +${pts}`, shardColor);
+                addBurst(p.x, p.y, shardColor, 7);
+              }
+              syncUI();
+            } else {
+              state.shields -= 1;
+              state.combo = 0;
+              state.shake = 12;
+              SoundFX.hit();
+              vibrateDevice([40, 20, 40]);
+              addPopup(cx, cy - coreRadius - 12, '실드 -1', '#EF4444');
+              addBurst(p.x, p.y, '#EF4444', 12);
+              state.projectiles.splice(i, 1);
+              syncUI();
+
+              if (state.shields <= 0) {
+                triggerGameOver();
+                break;
+              }
             }
           }
         }
       }
-    }
 
-    function render() {
-      ctx.clearRect(0, 0, viewW, viewH);
-      const cx = viewW / 2;
-      const cy = viewH / 2;
-      const coreR = Math.min(viewW, viewH) * 0.1;
-      const parryR = coreR * 2.2;
-      const color = activePalette();
-      const sk = SKINS[game.skinId] || SKINS.titanium;
+      // 캔버스 렌더링 (중앙 코어, 극성 링, N/S 파편, N/S 극성 실드 오브, 이펙트)
+      function render() {
+        const activeColor = state.polarity === 'N' ? POLES.N.color : POLES.S.color;
+        const { cx, cy, coreRadius } = getCoreGeometry();
+        const parryRadius = coreRadius * 2.25;
 
-      // Crosshairs & Parry Ring
-      ctx.save();
-      ctx.strokeStyle = 'rgba(255,255,255,0.04)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, cy); ctx.lineTo(viewW, cy);
-      ctx.moveTo(cx, 0); ctx.lineTo(cx, viewH);
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-      ctx.setLineDash([8, 12]);
-      ctx.beginPath();
-      ctx.arc(cx, cy, parryR, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-
-      // Shockwaves
-      game.shockwaves.forEach(sw => {
+        ctx.clearRect(0, 0, viewW, viewH);
         ctx.save();
-        ctx.strokeStyle = sw.color;
-        ctx.globalAlpha = Math.max(0, sw.alpha);
-        ctx.lineWidth = 3;
+
+        ctx.fillStyle = state.darkMode ? '#090b10' : '#f1f5f9';
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        if (state.shake > 0) {
+          ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+        }
+
+        ctx.save();
+        ctx.strokeStyle = state.darkMode ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.06)';
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(cx, cy, sw.radius, 0, Math.PI * 2);
+        ctx.moveTo(0, cy);
+        ctx.lineTo(viewW, cy);
+        ctx.moveTo(cx, 0);
+        ctx.lineTo(cx, viewH);
+        ctx.stroke();
+
+        ctx.strokeStyle = state.darkMode ? 'rgba(255,255,255,0.2)' : 'rgba(15,23,42,0.22)';
+        ctx.setLineDash([7, 11]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, parryRadius, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
-      });
 
-      // Core
-      ctx.save();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(cx, cy, coreR - 8, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.fillStyle = '#141418';
-      ctx.beginPath();
-      ctx.arc(cx, cy, coreR - 11, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = color;
-      ctx.font = '700 18px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(game.polarity, cx, cy + 1);
-      ctx.restore();
-
-      // Projectiles
-      game.projectiles.forEach(proj => {
-        const col = proj.polarity === 'N' ? sk.n : sk.s;
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, proj.alpha);
-        if (proj.isEnergy) {
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 2.5;
+        state.shockwaves.forEach((sw) => {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, sw.alpha);
+          ctx.strokeStyle = sw.color;
+          ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.arc(proj.x, proj.y, proj.radius + 4, 0, Math.PI * 2);
+          ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
           ctx.stroke();
+          ctx.restore();
+        });
 
-          ctx.fillStyle = '#00e599';
-          ctx.beginPath();
-          ctx.arc(proj.x, proj.y, proj.radius - 2, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          const ang = Math.atan2(proj.vy, proj.vx);
-          ctx.translate(proj.x, proj.y);
-          ctx.rotate(ang);
-          ctx.fillStyle = col;
-          ctx.beginPath();
-          ctx.moveTo(proj.radius + 6, 0);
-          ctx.lineTo(-proj.radius, -proj.radius * 0.8);
-          ctx.lineTo(-proj.radius * 0.4, 0);
-          ctx.lineTo(-proj.radius, proj.radius * 0.8);
-          ctx.closePath();
-          ctx.fill();
-        }
-        ctx.restore();
-      });
-
-      // Particles
-      game.particles.forEach(p => {
+        const dynamicR = coreRadius * (1 + state.corePulse * 0.08);
         ctx.save();
-        ctx.globalAlpha = Math.max(0, p.life);
-        ctx.fillStyle = p.color;
+        ctx.strokeStyle = activeColor;
+        ctx.lineWidth = 4.5;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      });
-    }
+        ctx.arc(cx, cy, dynamicR, 0, Math.PI * 2);
+        ctx.stroke();
 
-    let lastNow = performance.now();
-    function loop(now) {
-      const dt = Math.min(0.05, (now - lastNow) / 1000);
-      lastNow = now;
-      update(dt);
-      render();
+        ctx.fillStyle = state.darkMode ? '#111520' : '#ffffff';
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.max(10, dynamicR - 4), 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = activeColor;
+        ctx.font = '800 20px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(state.polarity, cx, cy + 1);
+        ctx.restore();
+
+        state.projectiles.forEach((p) => {
+          const polColor = p.polarity === 'N' ? POLES.N.color : POLES.S.color;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.alpha);
+
+          if (p.isOrb) {
+            // 실드 오브: 에메랄드 코어 + 해당 오브의 극성(N/S) 외곽 링 및 극성 라벨
+            ctx.fillStyle = ORB_ACCENT;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius - 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = polColor;
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius + 2, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = '#090b10';
+            ctx.font = '900 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(p.polarity, p.x, p.y + 0.5);
+          } else {
+            const ang = Math.atan2(p.vy, p.vx);
+            ctx.translate(p.x, p.y);
+            ctx.rotate(ang);
+            ctx.fillStyle = polColor;
+            ctx.beginPath();
+            ctx.moveTo(p.radius + 7, 0);
+            ctx.lineTo(-p.radius, -p.radius * 0.85);
+            ctx.lineTo(-p.radius * 0.45, 0);
+            ctx.lineTo(-p.radius, p.radius * 0.85);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          ctx.restore();
+        });
+
+        state.particles.forEach((pt) => {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pt.life);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        });
+
+        state.popups.forEach((pop) => {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pop.life);
+          ctx.fillStyle = pop.color;
+          ctx.font = '800 13px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(pop.text, pop.x, pop.y);
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      syncUI();
+      let prevTime = performance.now();
+
+      function loop(now) {
+        const dt = Math.min(0.05, Math.max(0, (now - prevTime) / 1000));
+        prevTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
       requestAnimationFrame(loop);
-    }
-    requestAnimationFrame(loop);
+    })();
   </script>
 </body>
 </html>
