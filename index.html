@@ -1,1223 +1,682 @@
-package com.magnet.arcade
-
-import android.content.Context
-import android.media.AudioAttributes
-import android.media.SoundPool
-import android.os.Build
-import android.os.Bundle
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
-import kotlin.math.*
-import kotlin.random.Random
-
-/**
- * ============================================================================
- * MAGNET — Magnetic Polarity Timing Arcade (Android Native Edition)
- * Tech Stack: Kotlin + Jetpack Compose + Hardware Haptics + AdMob Reward Hook
- * ============================================================================
- * [build.gradle.kts (Module :app) 필수 의존성 안내]
- * implementation("androidx.compose.material3:material3:1.2.1")
- * implementation("com.google.android.gms:play-services-ads:23.0.0") // 실제 AdMob 연동 시 추가
- * ============================================================================
- */
-
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent {
-            MagnetApp()
-        }
-    }
-}
-
-// ==================== 1. MULTILINGUAL SYSTEM (STRICT SINGLE LANGUAGE) ====================
-enum class AppLang(val code: String, val label: String) {
-    KO("ko", "한국어"),
-    EN("en", "English"),
-    JA("ja", "日本語"),
-    ES("es", "Español")
-}
-
-data class LocalizedStrings(
-    val nPole: String,
-    val sPole: String,
-    val comboSuffix: String,
-    val shieldLabel: String,
-    val tutSubtitle: String,
-    val tutTitle: String,
-    val tutStep1Title: String,
-    val tutStep1Desc: String,
-    val demoTapLabel: String,
-    val tutStep2Title: String,
-    val tutStep2Desc: String,
-    val tutStep3Title: String,
-    val tutStep3Desc: String,
-    val tutTipDesc: String,
-    val startBtn: String,
-    val resumeBtn: String,
-    val goSubtitle: String,
-    val goTitle: String,
-    val goScoreLabel: String,
-    val goBestLabel: String,
-    val goMaxComboLabel: String,
-    val goContinueTitle: String,
-    val goContinueSub: String,
-    val goPlayAgain: String,
-    val setTitle: String,
-    val setLangLabel: String,
-    val setHapticLabel: String,
-    val setSkinsLabel: String,
-    val skinActive: String,
-    val skinEquip: String,
-    val skinUnlockAd: String,
-    val onText: String,
-    val offText: String,
-    val adBadge: String,
-    val adContinueTitle: String,
-    val adDesc: String
-)
-
-fun getStrings(lang: AppLang): LocalizedStrings = when (lang) {
-    AppLang.KO -> LocalizedStrings(
-        nPole = "N극", sPole = "S극", comboSuffix = "콤보", shieldLabel = "실드",
-        tutSubtitle = "MAGNET • 조작 가이드", tutTitle = "플레이 방법",
-        tutStep1Title = "01 • 터치하여 극성 전환",
-        tutStep1Desc = "화면을 탭할 때마다 중앙 코어가 N극 ↔ S극으로 반전됩니다.",
-        demoTapLabel = "터치 테스트",
-        tutStep2Title = "02 • 같은 색 = 반발 (방어)",
-        tutStep2Desc = "다가오는 파편과 같은 색(극성)으로 맞추면 튕겨내며 점수를 얻습니다.",
-        tutStep3Title = "03 • 에너지 오브 (+실드)",
-        tutStep3Desc = "초록 + 오브는 테두리와 반대 극성으로 맞춰야 흡수되어 실드가 회복됩니다.",
-        tutTipDesc = "코어 주변 점선 링에 닿는 순간 극성을 바꾸면 퍼펙트 패링(2배 점수)이 발동합니다!",
-        startBtn = "확인 완료 • 게임 시작", resumeBtn = "계속하기 / 새 게임 시작",
-        goSubtitle = "코어 에너지 고갈", goTitle = "신호 끊김",
-        goScoreLabel = "최종 점수", goBestLabel = "최고 기록", goMaxComboLabel = "최대 콤보",
-        goContinueTitle = "이어하기", goContinueSub = "5초 광고 시청 • 실드 복구",
-        goPlayAgain = "다시 시작",
-        setTitle = "설정", setLangLabel = "언어 선택", setHapticLabel = "진동 피드백",
-        setSkinsLabel = "코어 스킨", skinActive = "장착중", skinEquip = "장착", skinUnlockAd = "5초 광고",
-        onText = "켜짐", offText = "꺼짐",
-        adBadge = "리워드 광고",
-        adContinueTitle = "5초 광고 시청 후 실드 복구 & 이어하기",
-        adDesc = "Google AdMob 보상형 광고 완료 후 즉시 보상이 지급됩니다."
-    )
-    AppLang.EN -> LocalizedStrings(
-        nPole = "N-POLE", sPole = "S-POLE", comboSuffix = "COMBO", shieldLabel = "SHIELD",
-        tutSubtitle = "MAGNET • FIELD MANUAL", tutTitle = "HOW TO PLAY",
-        tutStep1Title = "STEP 01 • TAP TO FLIP",
-        tutStep1Desc = "Tap anywhere to flip the core between N-Pole and S-Pole.",
-        demoTapLabel = "TAP TEST",
-        tutStep2Title = "STEP 02 • SAME COLOR = REPEL",
-        tutStep2Desc = "Match the same polarity color as incoming shards to repel and score.",
-        tutStep3Title = "STEP 03 • ENERGY (+HP)",
-        tutStep3Desc = "Use the opposite polarity to absorb green + orbs and restore shield.",
-        tutTipDesc = "Flip polarity right on the dotted ring for a PERFECT PARRY (2x PTS)!",
-        startBtn = "GOT IT • START MISSION", resumeBtn = "RESUME / NEW MISSION",
-        goSubtitle = "CORE DEPLETED", goTitle = "SIGNAL LOST",
-        goScoreLabel = "SCORE", goBestLabel = "BEST", goMaxComboLabel = "MAX COMBO",
-        goContinueTitle = "CONTINUE RUN", goContinueSub = "WATCH 5s AD • RESTORE SHIELD",
-        goPlayAgain = "PLAY AGAIN",
-        setTitle = "SETTINGS", setLangLabel = "LANGUAGE", setHapticLabel = "HAPTIC FEEDBACK",
-        setSkinsLabel = "CORE SKINS", skinActive = "ACTIVE", skinEquip = "EQUIP", skinUnlockAd = "5s AD",
-        onText = "ON", offText = "OFF",
-        adBadge = "REWARD AD",
-        adContinueTitle = "Watch 5s Ad to Restore Shield & Continue",
-        adDesc = "Reward will be granted immediately after the Google AdMob video finishes."
-    )
-    AppLang.JA -> LocalizedStrings(
-        nPole = "N極", sPole = "S極", comboSuffix = "コンボ", shieldLabel = "シールド",
-        tutSubtitle = "MAGNET • 操作マニュアル", tutTitle = "遊び方",
-        tutStep1Title = "01 • タップで極性反転",
-        tutStep1Desc = "画面をタップするたびに中央コアが N極 ↔ S極 に切り替わります。",
-        demoTapLabel = "タップ試す",
-        tutStep2Title = "02 • 同じ色 = 反発（防御）",
-        tutStep2Desc = "迫ってくる破片と同じ極性（色）に合わせると弾き返してスコアを獲得します。",
-        tutStep3Title = "03 • エネルギー (+HP回復)",
-        tutStep3Desc = "緑の + オーブは外枠と反対の極性に合わせると吸収してシールドが回復します。",
-        tutTipDesc = "点線リングに破片が触れる瞬間に切り替えるとパーフェクトパリィ(2倍)発動！",
-        startBtn = "理解した • ゲーム開始", resumeBtn = "再開 / 新規スタート",
-        goSubtitle = "コアエネルギー枯渇", goTitle = "シグナルロスト",
-        goScoreLabel = "スコア", goBestLabel = "ベスト記録", goMaxComboLabel = "最大コンボ",
-        goContinueTitle = "コンティニュー", goContinueSub = "5秒広告を視聴 • シールド回復",
-        goPlayAgain = "もう一度プレイ",
-        setTitle = "設定", setLangLabel = "言語選択", setHapticLabel = "振動フィードバック",
-        setSkinsLabel = "コアスキン", skinActive = "装備中", skinEquip = "装備する", skinUnlockAd = "5秒広告",
-        onText = "オン", offText = "オフ",
-        adBadge = "リワード広告",
-        adContinueTitle = "5秒広告を視聴してシールド回復＆続行",
-        adDesc = "Google AdMob動画広告の視聴完了後に報酬が付与されます。"
-    )
-    AppLang.ES -> LocalizedStrings(
-        nPole = "POLO N", sPole = "POLO S", comboSuffix = "COMBO", shieldLabel = "ESCUDO",
-        tutSubtitle = "MAGNET • MANUAL DE CAMPO", tutTitle = "CÓMO JUGAR",
-        tutStep1Title = "PASO 01 • TOCA PARA INVERTIR",
-        tutStep1Desc = "Toca la pantalla para alternar el núcleo entre Polo N y Polo S.",
-        demoTapLabel = "PROBAR",
-        tutStep2Title = "PASO 02 • MISMO COLOR = REPELER",
-        tutStep2Desc = "Iguala el mismo color de polaridad que los fragmentos para repelerlos.",
-        tutStep3Title = "PASO 03 • ENERGÍA (+ESCUDO)",
-        tutStep3Desc = "Usa la polaridad opuesta para absorber orbes verdes + y restaurar escudo.",
-        tutTipDesc = "¡Cambia la polaridad justo en el anillo punteado para PARRY PERFECTO (2x)!",
-        startBtn = "ENTENDIDO • INICIAR", resumeBtn = "REANUDAR / NUEVA PARTIDA",
-        goSubtitle = "NÚCLEO AGOTADO", goTitle = "SEÑAL PERDIDA",
-        goScoreLabel = "PUNTOS", goBestLabel = "RÉCORD", goMaxComboLabel = "COMBO MÁX.",
-        goContinueTitle = "CONTINUAR", goContinueSub = "VER ANUNCIO 5s • RESTAURAR ESCUDO",
-        goPlayAgain = "JUGAR DE NUEVO",
-        setTitle = "AJUSTES", setLangLabel = "IDIOMA", setHapticLabel = "VIBRACIÓN",
-        setSkinsLabel = "ASPECTOS", skinActive = "ACTIVO", skinEquip = "EQUIPAR", skinUnlockAd = "ANUNCIO 5s",
-        onText = "SÍ", offText = "NO",
-        adBadge = "ANUNCIO CON PREMIO",
-        adContinueTitle = "Mira un anuncio de 5s para restaurar escudo",
-        adDesc = "La recompensa se entregará al finalizar el anuncio de Google AdMob."
-    )
-}
-
-// ==================== 2. CORE SKINS & GAME ENTITIES ====================
-data class CoreSkin(
-    val id: String,
-    val nameMap: Map<AppLang, String>,
-    val nColor: Color,
-    val sColor: Color,
-    val unlockedByDefault: Boolean
-)
-
-val CORE_SKINS = listOf(
-    CoreSkin(
-        id = "titanium",
-        nameMap = mapOf(
-            AppLang.KO to "스탠다드 티타늄",
-            AppLang.EN to "STANDARD TITANIUM",
-            AppLang.JA to "スタンダード・チタニウム",
-            AppLang.ES to "TITANIO ESTÁNDAR"
-        ),
-        nColor = Color(0xFFFF4D00),
-        sColor = Color(0xFFF2F4F8),
-        unlockedByDefault = true
-    ),
-    CoreSkin(
-        id = "eclipse",
-        nameMap = mapOf(
-            AppLang.KO to "솔라 이클립스",
-            AppLang.EN to "SOLAR ECLIPSE",
-            AppLang.JA to "ソーラー・エクリプス",
-            AppLang.ES to "ECLIPSE SOLAR"
-        ),
-        nColor = Color(0xFFFF2A5F),
-        sColor = Color(0xFFE2E8F0),
-        unlockedByDefault = false
-    ),
-    CoreSkin(
-        id = "cyber",
-        nameMap = mapOf(
-            AppLang.KO to "사이버 프리즘",
-            AppLang.EN to "CYBER PRISM",
-            AppLang.JA to "サイバー・プリズム",
-            AppLang.ES to "PRISMA CIBERNÉTICO"
-        ),
-        nColor = Color(0xFFFF9500),
-        sColor = Color(0xFFA5F3FC),
-        unlockedByDefault = false
-    )
-)
-
-data class Projectile(
-    var x: Float,
-    var y: Float,
-    var vx: Float,
-    var vy: Float,
-    val polarity: Char, // 'N' or 'S'
-    val isEnergy: Boolean,
-    val radius: Float,
-    var repelled: Boolean = false,
-    var alpha: Float = 1f
-)
-
-data class Particle(
-    var x: Float,
-    var y: Float,
-    var vx: Float,
-    var vy: Float,
-    val size: Float,
-    val color: Color,
-    var life: Float = 1f
-)
-
-data class Shockwave(
-    var radius: Float,
-    val maxRadius: Float,
-    val color: Color,
-    var alpha: Float = 0.8f
-)
-
-enum class GameScreen { LANG_SELECT, TUTORIAL, PLAYING, PAUSED, GAME_OVER }
-
-// ==================== 3. HARDWARE HAPTICS & ADMOB REWARD HOOK ====================
-/**
- * Google AdMob 보상형 광고(RewardedAd) 실제 연동 지점 안내:
- * 1) app/build.gradle.kts 에 com.google.android.gms:play-services-ads:23.0.0 추가
- * 2) AndroidManifest.xml 에 테스트 앱 ID(ca-app-pub-3940256099942544~3347511713) 메타데이터 등록
- * 3) 아래 5초 타이머 완료 시 pendingAdCallback?.invoke() 가 호출되므로,
- *    실제 광고 연동 시 RewardedAd.show(activity) 의 OnUserEarnedRewardListener 안에서
- *    동일한 콜백을 실행하면 실드 복구 및 스킨 해금이 즉시 동작합니다.
- */
-fun triggerGalaxyHaptic(context: Context, enabled: Boolean, isStrong: Boolean = false) {
-    if (!enabled) return
-    val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-        manager?.defaultVibrator
-    } else {
-        @Suppress("DEPRECATION")
-        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-    }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        vibrator?.vibrate(
-            VibrationEffect.createOneShot(
-                if (isStrong) 28L else 12L,
-                if (isStrong) VibrationEffect.DEFAULT_AMPLITUDE else 90
-            )
-        )
-    }
-}
-
-// ==================== 4. MAIN COMPOSE GAME APPLICATION ====================
-@Composable
-fun MagnetApp() {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("magnet_prefs", Context.MODE_PRIVATE) }
-
-    var currentLang by remember { mutableStateOf(AppLang.KO) }
-    var screen by remember { mutableStateOf(GameScreen.LANG_SELECT) }
-    var hapticEnabled by remember { mutableStateOf(true) }
-
-    var polarity by remember { mutableStateOf('N') }
-    var lastFlipMillis by remember { mutableLongStateOf(0L) }
-    var score by remember { mutableIntStateOf(0) }
-    var bestScore by remember { mutableIntStateOf(prefs.getInt("best_score", 0)) }
-    var combo by remember { mutableIntStateOf(0) }
-    var maxCombo by remember { mutableIntStateOf(0) }
-    var shields by remember { mutableIntStateOf(3) }
-    var hasUsedContinue by remember { mutableStateOf(false) }
-
-    var activeSkinId by remember { mutableStateOf("titanium") }
-    val unlockedSkins = remember { mutableStateListOf("titanium") }
-
-    var showSettings by remember { mutableStateOf(false) }
-    var pendingAdTitle by remember { mutableStateOf<String?>(null) }
-    var pendingAdCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
-
-    val strings = getStrings(currentLang)
-    val activeSkin = CORE_SKINS.find { it.id == activeSkinId } ?: CORE_SKINS.first()
-    val activePolarityColor = if (polarity == 'N') activeSkin.nColor else activeSkin.sColor
-
-    // Game Simulation State
-    var canvasWidth by remember { mutableFloatStateOf(1080f) }
-    var canvasHeight by remember { mutableFloatStateOf(2200f) }
-    var coreRotation by remember { mutableFloatStateOf(0f) }
-    var spawnTimer by remember { mutableFloatStateOf(0.6f) }
-    val projectiles = remember { mutableStateListOf<Projectile>() }
-    val particles = remember { mutableStateListOf<Particle>() }
-    val shockwaves = remember { mutableStateListOf<Shockwave>() }
-
-    fun resetGame() {
-        polarity = 'N'
-        score = 0
-        combo = 0
-        maxCombo = 0
-        shields = 3
-        hasUsedContinue = false
-        spawnTimer = 0.5f
-        projectiles.clear()
-        particles.clear()
-        shockwaves.clear()
-        screen = GameScreen.PLAYING
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0b0d" />
+  <title>MAGNET — Magnetic Polarity Timing Game</title>
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
 
-    fun flipPolarity() {
-        if (screen != GameScreen.PLAYING) return
-        polarity = if (polarity == 'N') 'S' else 'N'
-        lastFlipMillis = System.currentTimeMillis()
-        triggerGalaxyHaptic(context, hapticEnabled, isStrong = false)
-        val coreR = min(canvasWidth, canvasHeight) * 0.1f
-        shockwaves.add(
-            Shockwave(
-                radius = coreR * 0.9f,
-                maxRadius = coreR * 2.2f,
-                color = if (polarity == 'N') activeSkin.nColor else activeSkin.sColor,
-                alpha = 0.5f
-            )
-        )
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #0b0b0d;
+      color: #f4f6fa;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      touch-action: none;
     }
 
-    // 60FPS Game Loop
-    LaunchedEffect(screen) {
-        var lastFrame = System.nanoTime()
-        while (screen == GameScreen.PLAYING) {
-            withFrameNanos { now ->
-                val dt = ((now - lastFrame) / 1_000_000_000f).coerceAtMost(0.05f)
-                lastFrame = now
-
-                val cx = canvasWidth / 2f
-                val cy = canvasHeight / 2f
-                val coreRadius = min(canvasWidth, canvasHeight) * 0.1f
-                val parryRadius = coreRadius * 2.2f
-
-                coreRotation += dt * (if (polarity == 'N') 65f else -65f)
-
-                // Spawn Projectiles
-                spawnTimer -= dt
-                if (spawnTimer <= 0f) {
-                    val angle = Random.nextFloat() * (2f * PI.toFloat())
-                    val dist = hypot(canvasWidth, canvasHeight) * 0.55f + 60f
-                    val difficulty = (score / 4500f).coerceAtMost(1f)
-                    val speed = 360f + difficulty * 380f
-                    val isEnergy = Random.nextFloat() < (if (shields < 3) 0.22f else 0.1f)
-                    val pPol = if (Random.nextBoolean()) 'N' else 'S'
-
-                    projectiles.add(
-                        Projectile(
-                            x = cx + cos(angle) * dist,
-                            y = cy + sin(angle) * dist,
-                            vx = -cos(angle) * speed,
-                            vy = -sin(angle) * speed,
-                            polarity = pPol,
-                            isEnergy = isEnergy,
-                            radius = 30f
-                        )
-                    )
-                    spawnTimer = (1.3f - difficulty * 0.65f).coerceAtLeast(0.55f)
-                }
-
-                // Update Shockwaves & Particles
-                val swIter = shockwaves.listIterator()
-                while (swIter.hasNext()) {
-                    val sw = swIter.next()
-                    sw.radius += (sw.maxRadius - sw.radius) * (dt * 11f).coerceAtMost(1f)
-                    sw.alpha -= dt * 1.8f
-                    if (sw.alpha <= 0f) swIter.remove()
-                }
-
-                val ptIter = particles.listIterator()
-                while (ptIter.hasNext()) {
-                    val pt = ptIter.next()
-                    pt.x += pt.vx * dt
-                    pt.y += pt.vy * dt
-                    pt.life -= dt * 2.2f
-                    if (pt.life <= 0f) ptIter.remove()
-                }
-
-                // Update Projectiles & Collisions
-                val pIter = projectiles.listIterator()
-                val nowMillis = System.currentTimeMillis()
-                while (pIter.hasNext()) {
-                    val proj = pIter.next()
-                    proj.x += proj.vx * dt
-                    proj.y += proj.vy * dt
-
-                    if (proj.repelled) {
-                        proj.alpha -= dt * 2.5f
-                        if (proj.alpha <= 0f) pIter.remove()
-                        continue
-                    }
-
-                    val dist = hypot(proj.x - cx, proj.y - cy)
-                    val samePol = proj.polarity == polarity
-
-                    if (dist <= coreRadius + proj.radius) {
-                        if (proj.isEnergy) {
-                            if (!samePol) {
-                                // Absorb Green Energy Orb
-                                triggerGalaxyHaptic(context, hapticEnabled, isStrong = true)
-                                shields = (shields + 1).coerceAtMost(3)
-                                combo += 1
-                                maxCombo = max(maxCombo, combo)
-                                score += 150 + combo * 10
-                                shockwaves.add(Shockwave(coreRadius, parryRadius * 1.25f, Color(0xFF00E599), 0.8f))
-                                pIter.remove()
-                            } else {
-                                proj.repelled = true
-                                proj.vx = -proj.vx * 1.8f
-                                proj.vy = -proj.vy * 1.8f
-                            }
-                        } else {
-                            if (samePol) {
-                                // Repel Shard
-                                val isPerfect = (nowMillis - lastFlipMillis) <= 220L
-                                triggerGalaxyHaptic(context, hapticEnabled, isStrong = isPerfect)
-                                proj.repelled = true
-                                proj.vx = -proj.vx * 2.3f
-                                proj.vy = -proj.vy * 2.3f
-
-                                combo += 1
-                                maxCombo = max(maxCombo, combo)
-                                val pts = (if (isPerfect) 250 else 100) + min(combo * 15, 300)
-                                score += pts
-
-                                val pColor = if (proj.polarity == 'N') activeSkin.nColor else activeSkin.sColor
-                                repeat(if (isPerfect) 16 else 8) {
-                                    val a = Random.nextFloat() * 2f * PI.toFloat()
-                                    val spd = 200f + Random.nextFloat() * 350f
-                                    particles.add(Particle(proj.x, proj.y, cos(a) * spd, sin(a) * spd, 6f, pColor))
-                                }
-                                if (isPerfect) {
-                                    shockwaves.add(Shockwave(coreRadius, parryRadius * 1.4f, pColor, 0.9f))
-                                }
-                            } else {
-                                // Core Damage
-                                triggerGalaxyHaptic(context, hapticEnabled, isStrong = true)
-                                shields -= 1
-                                combo = 0
-                                pIter.remove()
-                                if (shields <= 0) {
-                                    if (score > bestScore) {
-                                        bestScore = score
-                                        prefs.edit().putInt("best_score", bestScore).apply()
-                                    }
-                                    screen = GameScreen.GAME_OVER
-                                    break
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
     }
 
-    // ==================== MAIN VIEWPORT UI ====================
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF0B0B0D))
-            .pointerInput(screen) {
-                detectTapGestures(onPress = {
-                    if (screen == GameScreen.PLAYING) {
-                        flipPolarity()
-                    }
-                })
-            }
-    ) {
-        // 1. High-Precision Game Canvas
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            canvasWidth = size.width
-            canvasHeight = size.height
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val coreRadius = min(size.width, size.height) * 0.1f
-            val parryRadius = coreRadius * 2.2f
-
-            // Precision Crosshairs
-            drawLine(Color.White.copy(alpha = 0.04f), Offset(0f, cy), Offset(size.width, cy), 2f)
-            drawLine(Color.White.copy(alpha = 0.04f), Offset(cx, 0f), Offset(cx, size.height), 2f)
-
-            // Dotted Parry Threshold Ring
-            rotate(degrees = coreRotation * 0.4f, pivot = Offset(cx, cy)) {
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.24f),
-                    radius = parryRadius,
-                    center = Offset(cx, cy),
-                    style = Stroke(
-                        width = 3f,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 20f), 0f)
-                    )
-                )
-            }
-
-            // Shockwaves
-            shockwaves.forEach { sw ->
-                drawCircle(
-                    color = sw.color.copy(alpha = sw.alpha.coerceIn(0f, 1f)),
-                    radius = sw.radius,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 5f)
-                )
-            }
-
-            // Core Radial Glow
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(activePolarityColor.copy(alpha = 0.28f), Color.Transparent),
-                    center = Offset(cx, cy),
-                    radius = coreRadius * 2.2f
-                ),
-                radius = coreRadius * 2.2f,
-                center = Offset(cx, cy)
-            )
-
-            // Rotating Outer Arcs
-            rotate(degrees = coreRotation, pivot = Offset(cx, cy)) {
-                drawArc(
-                    color = activePolarityColor,
-                    startAngle = -35f,
-                    sweepAngle = 70f,
-                    useCenter = false,
-                    topLeft = Offset(cx - coreRadius, cy - coreRadius),
-                    size = androidx.compose.ui.geometry.Size(coreRadius * 2, coreRadius * 2),
-                    style = Stroke(width = 8f, cap = StrokeCap.Round)
-                )
-                drawArc(
-                    color = activePolarityColor,
-                    startAngle = 145f,
-                    sweepAngle = 70f,
-                    useCenter = false,
-                    topLeft = Offset(cx - coreRadius, cy - coreRadius),
-                    size = androidx.compose.ui.geometry.Size(coreRadius * 2, coreRadius * 2),
-                    style = Stroke(width = 8f, cap = StrokeCap.Round)
-                )
-            }
-
-            // Core Inner Disc
-            drawCircle(color = Color(0xFF141418), radius = coreRadius - 14f, center = Offset(cx, cy))
-            drawCircle(
-                color = activePolarityColor,
-                radius = coreRadius - 14f,
-                center = Offset(cx, cy),
-                style = Stroke(width = 5f)
-            )
-
-            // Projectiles
-            projectiles.forEach { proj ->
-                val pColor = if (proj.polarity == 'N') activeSkin.nColor else activeSkin.sColor
-                val alpha = proj.alpha.coerceIn(0f, 1f)
-                if (proj.isEnergy) {
-                    drawCircle(
-                        color = pColor.copy(alpha = alpha),
-                        radius = proj.radius + 6f,
-                        center = Offset(proj.x, proj.y),
-                        style = Stroke(width = 4f)
-                    )
-                    drawCircle(
-                        color = Color(0xFF00E599).copy(alpha = alpha),
-                        radius = proj.radius - 2f,
-                        center = Offset(proj.x, proj.y)
-                    )
-                } else {
-                    val angleDeg = Math.toDegrees(atan2(proj.vy.toDouble(), proj.vx.toDouble())).toFloat()
-                    rotate(degrees = angleDeg, pivot = Offset(proj.x, proj.y)) {
-                        val path = Path().apply {
-                            moveTo(proj.x + proj.radius + 10f, proj.y)
-                            lineTo(proj.x - proj.radius, proj.y - proj.radius * 0.85f)
-                            lineTo(proj.x - proj.radius * 0.5f, proj.y)
-                            lineTo(proj.x - proj.radius, proj.y + proj.radius * 0.85f)
-                            close()
-                        }
-                        drawPath(path, color = pColor.copy(alpha = alpha))
-                    }
-                }
-            }
-
-            // Particles
-            particles.forEach { pt ->
-                drawCircle(
-                    color = pt.color.copy(alpha = pt.life.coerceIn(0f, 1f)),
-                    radius = pt.size,
-                    center = Offset(pt.x, pt.y)
-                )
-            }
-        }
-
-        // Center Core Symbol Overlay ('N' or 'S')
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = polarity.toString(),
-                color = activePolarityColor,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
-            )
-        }
-
-        // 2. Top HUD Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-        ) {
-            // Left: Polarity & Score
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(activePolarityColor.copy(alpha = 0.16f))
-                            .border(1.dp, activePolarityColor.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = if (polarity == 'N') strings.nPole else strings.sPole,
-                            color = activePolarityColor,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-                    if (combo > 1) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "${combo}x ${strings.comboSuffix}",
-                            color = activePolarityColor,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-                }
-                Text(
-                    text = score.toString().padStart(4, '0'),
-                    color = Color.White,
-                    fontSize = 36.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-
-            // Center: 3 Shield Pips
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 6.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    repeat(3) { idx ->
-                        Box(
-                            modifier = Modifier
-                                .width(24.dp)
-                                .height(6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (idx < shields) Color(0xFFF2F4F8)
-                                    else Color.White.copy(alpha = 0.15f)
-                                )
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = strings.shieldLabel,
-                    color = Color.White.copy(alpha = 0.4f),
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-
-            // Right: Help (?) & Settings Buttons
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
-                        .clickable {
-                            if (screen != GameScreen.LANG_SELECT) {
-                                screen = GameScreen.TUTORIAL
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("?", color = Color.White, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
-                        .clickable {
-                            if (screen != GameScreen.LANG_SELECT) {
-                                if (screen == GameScreen.PLAYING) screen = GameScreen.PAUSED
-                                showSettings = true
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("⚙", color = Color.White, fontSize = 16.sp)
-                }
-            }
-        }
-
-        // 3. Initial Language Selection Overlay
-        if (screen == GameScreen.LANG_SELECT) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFF09090B).copy(alpha = 0.96f))
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(Color(0xFF121216))
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(28.dp))
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFFFF4D00).copy(alpha = 0.16f))
-                            .border(1.dp, Color(0xFFFF4D00).copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("N/S", color = Color(0xFFFF4D00), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    }
-                    Text("MAGNET", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text("SELECT LANGUAGE", color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    AppLang.entries.forEach { langOption ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
-                                .clickable {
-                                    currentLang = langOption
-                                    triggerGalaxyHaptic(context, hapticEnabled)
-                                    screen = GameScreen.TUTORIAL
-                                }
-                                .padding(horizontal = 18.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(langOption.label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                            Text(langOption.code.uppercase(), color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Interactive Pre-Game Tutorial Overlay
-        if (screen == GameScreen.TUTORIAL) {
-            var demoPol by remember { mutableStateOf('N') }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFF09090B).copy(alpha = 0.92f))
-                    .padding(20.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(Color(0xFF121216))
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(28.dp))
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(strings.tutSubtitle, color = Color(0xFFFF4D00), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                    Text(strings.tutTitle, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-
-                    // Step 1 with Interactive Tap Test
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.Black.copy(alpha = 0.45f))
-                            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(strings.tutStep1Title, color = Color(0xFFFF4D00), fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(strings.tutStep1Desc, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, lineHeight = 16.sp)
-                        }
-                        val demoColor = if (demoPol == 'N') Color(0xFFFF4D00) else Color(0xFFF2F4F8)
-                        Column(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFF18181E))
-                                .border(2.dp, demoColor, RoundedCornerShape(16.dp))
-                                .clickable {
-                                    demoPol = if (demoPol == 'N') 'S' else 'N'
-                                    triggerGalaxyHaptic(context, hapticEnabled)
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(demoPol.toString(), color = demoColor, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                            Text(strings.demoTapLabel, color = Color.White.copy(alpha = 0.5f), fontSize = 8.sp)
-                        }
-                    }
-
-                    // Step 2
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.Black.copy(alpha = 0.45f))
-                            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
-                            .padding(14.dp)
-                    ) {
-                        Text(strings.tutStep2Title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(strings.tutStep2Desc, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, lineHeight = 16.sp)
-                    }
-
-                    // Step 3
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.Black.copy(alpha = 0.45f))
-                            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
-                            .padding(14.dp)
-                    ) {
-                        Text(strings.tutStep3Title, color = Color(0xFF00E599), fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(strings.tutStep3Desc, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, lineHeight = 16.sp)
-                    }
-
-                    // Tip Box
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFFF4D00).copy(alpha = 0.12f))
-                            .border(1.dp, Color(0xFFFF4D00).copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                            .padding(12.dp)
-                    ) {
-                        Text(strings.tutTipDesc, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, lineHeight = 15.sp)
-                    }
-
-                    Button(
-                        onClick = { resetGame() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF4D00)),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                    ) {
-                        Text(
-                            text = if (score > 0) strings.resumeBtn else strings.startBtn,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
-            }
-        }
-
-        // 5. Game Over Overlay (with 5s Reward Ad Continue)
-        if (screen == GameScreen.GAME_OVER) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFF0B0B0D).copy(alpha = 0.9f))
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(Color(0xFF141418))
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(28.dp))
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Text(strings.goSubtitle, color = Color(0xFFFF4D00), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                    Text(strings.goTitle, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color.Black.copy(alpha = 0.4f))
-                                .padding(14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(strings.goScoreLabel, color = Color.White.copy(alpha = 0.45f), fontSize = 10.sp)
-                            Text("$score", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color.Black.copy(alpha = 0.4f))
-                                .padding(14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(strings.goBestLabel, color = Color.White.copy(alpha = 0.45f), fontSize = 10.sp)
-                            Text("$bestScore", color = Color(0xFFFF4D00), fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                        }
-                    }
-
-                    if (!hasUsedContinue) {
-                        Button(
-                            onClick = {
-                                pendingAdTitle = strings.adContinueTitle
-                                pendingAdCallback = {
-                                    hasUsedContinue = true
-                                    shields = 2
-                                    projectiles.clear()
-                                    screen = GameScreen.PLAYING
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF4D00)),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth().height(58.dp)
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(strings.goContinueTitle, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text(strings.goContinueSub, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp)
-                            }
-                        }
-                    }
-
-                    Button(
-                        onClick = { resetGame() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f)),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Text(strings.goPlayAgain, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    }
-                }
-            }
-        }
-
-        // 6. Settings & Core Skins Modal
-        if (showSettings) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.82f))
-                    .padding(20.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(Color(0xFF141418))
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(28.dp))
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(strings.setTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.1f))
-                                .clickable {
-                                    showSettings = false
-                                    if (screen == GameScreen.PAUSED) screen = GameScreen.PLAYING
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("✕", color = Color.White, fontSize = 13.sp)
-                        }
-                    }
-
-                    // Language Switcher
-                    Text(strings.setLangLabel, color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AppLang.entries.forEach { langOpt ->
-                            val selected = langOpt == currentLang
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) Color(0xFFFF4D00).copy(alpha = 0.2f) else Color.White.copy(alpha = 0.05f))
-                                    .border(1.dp, if (selected) Color(0xFFFF4D00) else Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
-                                    .clickable { currentLang = langOpt }
-                                    .padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(langOpt.label, color = if (selected) Color(0xFFFF4D00) else Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-
-                    // Haptic Toggle
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.Black.copy(alpha = 0.35f))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(strings.setHapticLabel, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (hapticEnabled) Color(0xFFFF4D00) else Color.White.copy(alpha = 0.15f))
-                                .clickable { hapticEnabled = !hapticEnabled }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(if (hapticEnabled) strings.onText else strings.offText, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    // Skins List
-                    Text(strings.setSkinsLabel, color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                    CORE_SKINS.forEach { skin ->
-                        val isUnlocked = unlockedSkins.contains(skin.id)
-                        val isEquipped = activeSkinId == skin.id
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.Black.copy(alpha = 0.35f))
-                                .border(1.dp, if (isEquipped) Color(0xFFFF4D00) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row {
-                                    Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(skin.nColor))
-                                    Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(skin.sColor))
-                                }
-                                Text(skin.nameMap[currentLang] ?: skin.id, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isEquipped) Color(0xFFFF4D00).copy(alpha = 0.2f) else Color(0xFFFF4D00))
-                                    .clickable {
-                                        if (isUnlocked) {
-                                            activeSkinId = skin.id
-                                        } else {
-                                            showSettings = false
-                                            pendingAdTitle = skin.nameMap[currentLang]
-                                            pendingAdCallback = {
-                                                unlockedSkins.add(skin.id)
-                                                activeSkinId = skin.id
-                                                showSettings = true
-                                            }
-                                        }
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = if (isEquipped) strings.skinActive else if (isUnlocked) strings.skinEquip else strings.skinUnlockAd,
-                                    color = if (isEquipped) Color(0xFFFF4D00) else Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 7. 5-Second Reward Ad Overlay (Hook for Google AdMob RewardedAd)
-        if (pendingAdTitle != null) {
-            var secondsLeft by remember { mutableIntStateOf(5) }
-            LaunchedEffect(pendingAdTitle) {
-                secondsLeft = 5
-                while (secondsLeft > 0) {
-                    delay(1000L)
-                    secondsLeft -= 1
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.96f))
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(Color(0xFF16161C))
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(28.dp))
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Text(strings.adBadge, color = Color(0xFFFF4D00), fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    Text(pendingAdTitle ?: "", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                    Text(strings.adDesc, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, textAlign = TextAlign.Center)
-
-                    Button(
-                        onClick = {
-                            if (secondsLeft <= 0) {
-                                val action = pendingAdCallback
-                                pendingAdTitle = null
-                                pendingAdCallback = null
-                                action?.invoke()
-                            }
-                        },
-                        enabled = secondsLeft <= 0,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFFF4D00),
-                            disabledContainerColor = Color.White.copy(alpha = 0.12f)
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
-                    ) {
-                        Text(
-                            text = if (secondsLeft > 0) "${secondsLeft}s" else "OK ✕",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
-            }
-        }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
     }
-}
+  </style>
+</head>
+<body class="relative bg-[#0b0b0d] text-[#f4f6fa] overflow-hidden select-none">
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Top HUD -->
+  <header class="fixed top-0 left-0 right-0 z-20 px-5 pt-4 pb-2 flex items-start justify-between pointer-events-none">
+    <div>
+      <div class="flex items-center gap-2">
+        <span id="poleBadge" class="px-2 py-0.5 rounded-md font-mono-num text-[11px] font-bold border bg-[#ff4d00]/15 text-[#ff4d00] border-[#ff4d00]/50">
+          N극
+        </span>
+        <span id="comboText" class="font-mono-num text-xs font-bold text-[#ff4d00] hidden"></span>
+      </div>
+      <div id="scoreText" class="font-mono-num text-4xl font-extrabold text-white mt-0.5">0000</div>
+    </div>
+
+    <!-- Shield Pips -->
+    <div class="flex flex-col items-center pt-1.5">
+      <div class="flex items-center gap-1.5">
+        <span id="shield0" class="w-6 h-1.5 rounded-full bg-[#f2f4f8] transition-all"></span>
+        <span id="shield1" class="w-6 h-1.5 rounded-full bg-[#f2f4f8] transition-all"></span>
+        <span id="shield2" class="w-6 h-1.5 rounded-full bg-[#f2f4f8] transition-all"></span>
+      </div>
+      <span id="shieldLabel" class="font-mono-num text-[10px] text-white/40 mt-1">실드</span>
+    </div>
+
+    <!-- Help & Settings -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="helpBtn" type="button" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 flex items-center justify-center font-mono-num text-sm font-bold">
+        ?
+      </button>
+      <button id="settingsBtn" type="button" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 flex items-center justify-center text-sm">
+        ⚙
+      </button>
+    </div>
+  </header>
+
+  <!-- Language Selection Modal -->
+  <div id="langModal" class="fixed inset-0 z-30 flex items-center justify-center p-6 bg-[#09090b]/95 backdrop-blur-md">
+    <div class="w-full max-w-sm bg-[#121216] border border-white/15 rounded-3xl p-6 flex flex-col items-center gap-3 text-center">
+      <div class="w-14 h-14 rounded-2xl bg-[#ff4d00]/15 border border-[#ff4d00]/45 flex items-center justify-center font-mono-num font-bold text-[#ff4d00]">
+        N/S
+      </div>
+      <h1 class="text-2xl font-extrabold text-white">MAGNET</h1>
+      <p class="font-mono-num text-[11px] text-white/45 tracking-widest">SELECT LANGUAGE</p>
+
+      <div class="w-full flex flex-col gap-2.5 mt-2">
+        <button data-lang="ko" class="lang-btn w-full py-3.5 px-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-between text-left">
+          <span class="font-semibold text-sm">한국어</span>
+          <span class="font-mono-num text-[11px] text-white/40">KO</span>
+        </button>
+        <button data-lang="en" class="lang-btn w-full py-3.5 px-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-between text-left">
+          <span class="font-semibold text-sm">English</span>
+          <span class="font-mono-num text-[11px] text-white/40">EN</span>
+        </button>
+        <button data-lang="ja" class="lang-btn w-full py-3.5 px-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-between text-left">
+          <span class="font-semibold text-sm">日本語</span>
+          <span class="font-mono-num text-[11px] text-white/40">JA</span>
+        </button>
+        <button data-lang="es" class="lang-btn w-full py-3.5 px-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-between text-left">
+          <span class="font-semibold text-sm">Español</span>
+          <span class="font-mono-num text-[11px] text-white/40">ES</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tutorial Modal -->
+  <div id="tutorialModal" class="fixed inset-0 z-30 hidden items-center justify-center p-5 bg-[#09090b]/92 backdrop-blur-md">
+    <div class="w-full max-w-sm bg-[#121216] border border-white/15 rounded-3xl p-5 flex flex-col gap-3">
+      <div class="font-mono-num text-[11px] text-[#ff4d00]">MAGNET • GUIDE</div>
+      <h2 id="tutTitle" class="text-xl font-extrabold text-white">플레이 방법</h2>
+
+      <div class="bg-black/45 border border-white/10 rounded-2xl p-3.5 flex items-center gap-3">
+        <div class="flex-1">
+          <div id="tutStep1Title" class="font-mono-num text-[11px] font-bold text-[#ff4d00]">01 • 터치하여 극성 전환</div>
+          <p id="tutStep1Desc" class="text-xs text-white/80 mt-1 leading-relaxed">화면을 탭할 때마다 중앙 코어가 N극 ↔ S극으로 반전됩니다.</p>
+        </div>
+        <button id="demoFlipBtn" type="button" class="w-16 h-16 rounded-2xl bg-[#18181e] border-2 border-[#ff4d00] flex flex-col items-center justify-center shrink-0">
+          <span id="demoPoleLabel" class="font-mono-num text-lg font-bold text-[#ff4d00]">N</span>
+          <span class="text-[9px] text-white/50">TAP</span>
+        </button>
+      </div>
+
+      <div class="bg-black/45 border border-white/10 rounded-2xl p-3.5">
+        <div id="tutStep2Title" class="font-mono-num text-[11px] font-bold text-white">02 • 같은 색 = 반발 (방어)</div>
+        <p id="tutStep2Desc" class="text-xs text-white/75 mt-1 leading-relaxed">다가오는 파편과 같은 색(극성)으로 맞추면 튕겨내며 점수를 얻습니다.</p>
+      </div>
+
+      <div class="bg-black/45 border border-white/10 rounded-2xl p-3.5">
+        <div id="tutStep3Title" class="font-mono-num text-[11px] font-bold text-[#00e599]">03 • 에너지 오브 (+실드)</div>
+        <p id="tutStep3Desc" class="text-xs text-white/75 mt-1 leading-relaxed">초록 + 오브는 반대 극성으로 흡수하여 실드를 회복하세요.</p>
+      </div>
+
+      <button id="startGameBtn" type="button" class="w-full py-3.5 rounded-2xl bg-[#ff4d00] hover:bg-[#ff5f1a] font-bold text-sm text-white mt-1">
+        게임 시작
+      </button>
+    </div>
+  </div>
+
+  <!-- Game Over Modal -->
+  <div id="gameOverModal" class="fixed inset-0 z-30 hidden items-center justify-center p-6 bg-black/85 backdrop-blur-md">
+    <div class="w-full max-w-xs bg-[#141418] border border-white/15 rounded-3xl p-6 flex flex-col items-center gap-4 text-center">
+      <span class="font-mono-num text-[11px] text-[#ff4d00]">SIGNAL LOST</span>
+      <h2 class="text-2xl font-extrabold text-white">GAME OVER</h2>
+
+      <div class="grid grid-cols-2 gap-2.5 w-full">
+        <div class="bg-black/40 rounded-2xl p-3">
+          <div class="text-[10px] text-white/45">SCORE</div>
+          <div id="finalScoreText" class="font-mono-num text-xl font-bold text-white mt-0.5">0</div>
+        </div>
+        <div class="bg-black/40 rounded-2xl p-3">
+          <div class="text-[10px] text-white/45">BEST</div>
+          <div id="bestScoreText" class="font-mono-num text-xl font-bold text-[#ff4d00] mt-0.5">0</div>
+        </div>
+      </div>
+
+      <button id="continueAdBtn" type="button" class="w-full py-3.5 rounded-2xl bg-[#ff4d00] hover:bg-[#ff5f1a] font-bold text-xs text-white">
+        5초 광고 보고 이어하기 (+실드 2)
+      </button>
+
+      <button id="retryBtn" type="button" class="w-full py-3 rounded-2xl bg-white/10 hover:bg-white/15 font-semibold text-xs text-white">
+        다시 시작
+      </button>
+    </div>
+  </div>
+
+  <!-- Settings & Skins Modal -->
+  <div id="settingsModal" class="fixed inset-0 z-40 hidden items-center justify-center p-5 bg-black/80 backdrop-blur-md">
+    <div class="w-full max-w-sm bg-[#141418] border border-white/15 rounded-3xl p-5 flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-extrabold text-white">SETTINGS & SKINS</h3>
+        <button id="closeSettingsBtn" type="button" class="w-8 h-8 rounded-full bg-white/10 text-xs font-bold">✕</button>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <div class="text-[11px] font-mono-num text-white/50">CORE SKINS</div>
+        <button data-skin="titanium" class="skin-btn w-full p-3 rounded-2xl bg-black/40 border border-[#ff4d00] flex items-center justify-between text-xs font-bold">
+          <span class="flex items-center gap-2">
+            <span class="w-3.5 h-3.5 rounded-full bg-[#ff4d00]"></span>
+            <span class="w-3.5 h-3.5 rounded-full bg-[#f2f4f8]"></span>
+            <span>STANDARD TITANIUM</span>
+          </span>
+          <span class="text-[#ff4d00]">ACTIVE</span>
+        </button>
+        <button data-skin="eclipse" class="skin-btn w-full p-3 rounded-2xl bg-black/40 border border-white/10 flex items-center justify-between text-xs font-bold">
+          <span class="flex items-center gap-2">
+            <span class="w-3.5 h-3.5 rounded-full bg-[#ff2a5f]"></span>
+            <span class="w-3.5 h-3.5 rounded-full bg-[#e2e8f0]"></span>
+            <span>SOLAR ECLIPSE</span>
+          </span>
+          <span id="skin-eclipse-status" class="px-2.5 py-1 rounded-lg bg-[#ff4d00] text-white text-[10px]">5s AD</span>
+        </button>
+        <button data-skin="cyber" class="skin-btn w-full p-3 rounded-2xl bg-black/40 border border-white/10 flex items-center justify-between text-xs font-bold">
+          <span class="flex items-center gap-2">
+            <span class="w-3.5 h-3.5 rounded-full bg-[#ff9500]"></span>
+            <span class="w-3.5 h-3.5 rounded-full bg-[#a5f3fc]"></span>
+            <span>CYBER PRISM</span>
+          </span>
+          <span id="skin-cyber-status" class="px-2.5 py-1 rounded-lg bg-[#ff4d00] text-white text-[10px]">5s AD</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5-Second Reward Ad Overlay -->
+  <div id="adModal" class="fixed inset-0 z-50 hidden items-center justify-center p-6 bg-black/95">
+    <div class="w-full max-w-xs bg-[#16161c] border border-white/15 rounded-3xl p-6 flex flex-col items-center gap-4 text-center">
+      <span class="font-mono-num text-[11px] font-bold text-[#ff4d00]">REWARD AD</span>
+      <p id="adTitleText" class="text-base font-bold text-white"></p>
+      <p class="text-xs text-white/60">광고 시청 완료 후 보상이 즉시 지급됩니다.</p>
+      <button id="adClaimBtn" type="button" disabled class="w-full py-3 rounded-2xl bg-white/15 font-mono-num font-bold text-sm text-white">
+        5s
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const SKINS = {
+      titanium: { n: '#ff4d00', s: '#f2f4f8' },
+      eclipse:  { n: '#ff2a5f', s: '#e2e8f0' },
+      cyber:    { n: '#ff9500', s: '#a5f3fc' }
+    };
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const poleBadge = document.getElementById('poleBadge');
+    const comboText = document.getElementById('comboText');
+    const scoreText = document.getElementById('scoreText');
+    const shieldsEls = [
+      document.getElementById('shield0'),
+      document.getElementById('shield1'),
+      document.getElementById('shield2')
+    ];
+
+    const langModal = document.getElementById('langModal');
+    const tutorialModal = document.getElementById('tutorialModal');
+    const gameOverModal = document.getElementById('gameOverModal');
+    const settingsModal = document.getElementById('settingsModal');
+    const adModal = document.getElementById('adModal');
+
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+
+    const game = {
+      mode: 'LANG', // LANG | TUTORIAL | PLAYING | GAME_OVER
+      polarity: 'N',
+      lastFlip: 0,
+      score: 0,
+      best: Number(localStorage.getItem('magnet_best') || 0),
+      combo: 0,
+      shields: 3,
+      usedContinue: false,
+      skinId: 'titanium',
+      unlockedSkins: new Set(['titanium']),
+      rotation: 0,
+      spawnTimer: 0.5,
+      projectiles: [],
+      particles: [],
+      shockwaves: [],
+      adCallback: null
+    };
+
+    function resize() {
+      const dpr = Math.max(window.devicePixelRatio || 1, 2);
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      canvas.width = Math.round(viewW * dpr);
+      canvas.height = Math.round(viewH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function activePalette() {
+      const sk = SKINS[game.skinId] || SKINS.titanium;
+      return game.polarity === 'N' ? sk.n : sk.s;
+    }
+
+    function syncHud() {
+      const color = activePalette();
+      poleBadge.textContent = game.polarity === 'N' ? 'N극' : 'S극';
+      poleBadge.style.color = color;
+      poleBadge.style.borderColor = color + '88';
+      poleBadge.style.backgroundColor = color + '22';
+
+      scoreText.textContent = String(game.score).padStart(4, '0');
+      if (game.combo > 1) {
+        comboText.textContent = `${game.combo}x COMBO`;
+        comboText.style.color = color;
+        comboText.classList.remove('hidden');
+      } else {
+        comboText.classList.add('hidden');
+      }
+
+      shieldsEls.forEach((el, idx) => {
+        el.style.backgroundColor = idx < game.shields ? '#f2f4f8' : 'rgba(255,255,255,0.15)';
+      });
+    }
+
+    function flipPolarity() {
+      if (game.mode !== 'PLAYING') return;
+      game.polarity = game.polarity === 'N' ? 'S' : 'N';
+      game.lastFlip = performance.now();
+      const cx = viewW / 2;
+      const cy = viewH / 2;
+      const coreR = Math.min(viewW, viewH) * 0.1;
+      game.shockwaves.push({ radius: coreR * 0.9, maxRadius: coreR * 2.2, color: activePalette(), alpha: 0.5 });
+      syncHud();
+    }
+
+    function resetGame() {
+      game.polarity = 'N';
+      game.score = 0;
+      game.combo = 0;
+      game.shields = 3;
+      game.usedContinue = false;
+      game.spawnTimer = 0.5;
+      game.projectiles = [];
+      game.particles = [];
+      game.shockwaves = [];
+      game.mode = 'PLAYING';
+      tutorialModal.classList.add('hidden');
+      tutorialModal.classList.remove('flex');
+      gameOverModal.classList.add('hidden');
+      gameOverModal.classList.remove('flex');
+      syncHud();
+    }
+
+    function openRewardAd(title, onReward) {
+      game.adCallback = onReward;
+      document.getElementById('adTitleText').textContent = title;
+      const claimBtn = document.getElementById('adClaimBtn');
+      let sec = 5;
+      claimBtn.disabled = true;
+      claimBtn.textContent = `${sec}s`;
+      claimBtn.className = 'w-full py-3 rounded-2xl bg-white/15 font-mono-num font-bold text-sm text-white';
+      adModal.classList.remove('hidden');
+      adModal.classList.add('flex');
+
+      const timer = setInterval(() => {
+        sec -= 1;
+        if (sec > 0) {
+          claimBtn.textContent = `${sec}s`;
+        } else {
+          clearInterval(timer);
+          claimBtn.disabled = false;
+          claimBtn.textContent = 'OK ✕';
+          claimBtn.className = 'w-full py-3 rounded-2xl bg-[#ff4d00] font-mono-num font-bold text-sm text-white';
+        }
+      }, 1000);
+    }
+
+    document.getElementById('adClaimBtn').addEventListener('click', () => {
+      adModal.classList.add('hidden');
+      adModal.classList.remove('flex');
+      if (typeof game.adCallback === 'function') {
+        const fn = game.adCallback;
+        game.adCallback = null;
+        fn();
+      }
+    });
+
+    document.querySelectorAll('.lang-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        langModal.classList.add('hidden');
+        game.mode = 'TUTORIAL';
+        tutorialModal.classList.remove('hidden');
+        tutorialModal.classList.add('flex');
+      });
+    });
+
+    document.getElementById('demoFlipBtn').addEventListener('click', () => {
+      const label = document.getElementById('demoPoleLabel');
+      const btn = document.getElementById('demoFlipBtn');
+      const next = label.textContent === 'N' ? 'S' : 'N';
+      label.textContent = next;
+      const col = next === 'N' ? '#ff4d00' : '#f2f4f8';
+      label.style.color = col;
+      btn.style.borderColor = col;
+    });
+
+    document.getElementById('startGameBtn').addEventListener('click', resetGame);
+    document.getElementById('retryBtn').addEventListener('click', resetGame);
+    document.getElementById('helpBtn').addEventListener('click', () => {
+      if (game.mode === 'LANG') return;
+      game.mode = 'TUTORIAL';
+      tutorialModal.classList.remove('hidden');
+      tutorialModal.classList.add('flex');
+    });
+
+    document.getElementById('settingsBtn').addEventListener('click', () => {
+      if (game.mode === 'LANG') return;
+      settingsModal.classList.remove('hidden');
+      settingsModal.classList.add('flex');
+    });
+    document.getElementById('closeSettingsBtn').addEventListener('click', () => {
+      settingsModal.classList.add('hidden');
+      settingsModal.classList.remove('flex');
+    });
+
+    document.querySelectorAll('.skin-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.skin;
+        if (game.unlockedSkins.has(id)) {
+          game.skinId = id;
+          syncHud();
+        } else {
+          settingsModal.classList.add('hidden');
+          settingsModal.classList.remove('flex');
+          openRewardAd(`UNLOCK SKIN: ${id.toUpperCase()}`, () => {
+            game.unlockedSkins.add(id);
+            game.skinId = id;
+            const statusEl = document.getElementById(`skin-${id}-status`);
+            if (statusEl) {
+              statusEl.textContent = 'ACTIVE';
+              statusEl.className = 'text-[#ff4d00] text-[10px]';
+            }
+            settingsModal.classList.remove('hidden');
+            settingsModal.classList.add('flex');
+            syncHud();
+          });
+        }
+      });
+    });
+
+    document.getElementById('continueAdBtn').addEventListener('click', () => {
+      if (game.usedContinue) return;
+      openRewardAd('RESTORE SHIELD & CONTINUE', () => {
+        game.usedContinue = true;
+        game.shields = 2;
+        game.projectiles = [];
+        game.mode = 'PLAYING';
+        gameOverModal.classList.add('hidden');
+        gameOverModal.classList.remove('flex');
+        syncHud();
+      });
+    });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      flipPolarity();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        flipPolarity();
+      }
+    });
+
+    function update(dt) {
+      if (game.mode !== 'PLAYING') return;
+      const cx = viewW / 2;
+      const cy = viewH / 2;
+      const coreR = Math.min(viewW, viewH) * 0.1;
+      const parryR = coreR * 2.2;
+      const sk = SKINS[game.skinId] || SKINS.titanium;
+
+      game.rotation += dt * (game.polarity === 'N' ? 65 : -65);
+
+      game.spawnTimer -= dt;
+      if (game.spawnTimer <= 0) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = Math.hypot(viewW, viewH) * 0.55 + 50;
+        const speed = Math.min(720, 340 + game.score * 0.06);
+        const isEnergy = Math.random() < (game.shields < 3 ? 0.22 : 0.08);
+        const pol = Math.random() < 0.5 ? 'N' : 'S';
+        game.projectiles.push({
+          x: cx + Math.cos(angle) * dist,
+          y: cy + Math.sin(angle) * dist,
+          vx: -Math.cos(angle) * speed,
+          vy: -Math.sin(angle) * speed,
+          polarity: pol,
+          isEnergy,
+          radius: 16,
+          repelled: false,
+          alpha: 1
+        });
+        game.spawnTimer = Math.max(0.55, 1.25 - game.score * 0.00012);
+      }
+
+      for (let i = game.shockwaves.length - 1; i >= 0; i--) {
+        const sw = game.shockwaves[i];
+        sw.radius += (sw.maxRadius - sw.radius) * Math.min(1, dt * 11);
+        sw.alpha -= dt * 1.8;
+        if (sw.alpha <= 0) game.shockwaves.splice(i, 1);
+      }
+
+      for (let i = game.particles.length - 1; i >= 0; i--) {
+        const p = game.particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt * 2.2;
+        if (p.life <= 0) game.particles.splice(i, 1);
+      }
+
+      const now = performance.now();
+      for (let i = game.projectiles.length - 1; i >= 0; i--) {
+        const proj = game.projectiles[i];
+        proj.x += proj.vx * dt;
+        proj.y += proj.vy * dt;
+
+        if (proj.repelled) {
+          proj.alpha -= dt * 2.5;
+          if (proj.alpha <= 0) game.projectiles.splice(i, 1);
+          continue;
+        }
+
+        const dist = Math.hypot(proj.x - cx, proj.y - cy);
+        const samePol = proj.polarity === game.polarity;
+
+        if (dist <= coreR + proj.radius) {
+          if (proj.isEnergy) {
+            if (!samePol) {
+              game.shields = Math.min(3, game.shields + 1);
+              game.combo += 1;
+              game.score += 150 + game.combo * 10;
+              game.shockwaves.push({ radius: coreR, maxRadius: parryR * 1.25, color: '#00e599', alpha: 0.8 });
+              game.projectiles.splice(i, 1);
+              syncHud();
+            } else {
+              proj.repelled = true;
+              proj.vx = -proj.vx * 1.8;
+              proj.vy = -proj.vy * 1.8;
+            }
+          } else if (samePol) {
+            const isPerfect = (now - game.lastFlip) <= 220;
+            proj.repelled = true;
+            proj.vx = -proj.vx * 2.2;
+            proj.vy = -proj.vy * 2.2;
+            game.combo += 1;
+            game.score += (isPerfect ? 250 : 100) + Math.min(game.combo * 15, 300);
+
+            const col = proj.polarity === 'N' ? sk.n : sk.s;
+            for (let k = 0; k < (isPerfect ? 14 : 7); k++) {
+              const a = (Math.PI * 2 * k) / 14 + Math.random() * 0.3;
+              const spd = 160 + Math.random() * 240;
+              game.particles.push({ x: proj.x, y: proj.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, size: 3.5, color: col, life: 1 });
+            }
+            syncHud();
+          } else {
+            game.shields -= 1;
+            game.combo = 0;
+            game.projectiles.splice(i, 1);
+            syncHud();
+            if (game.shields <= 0) {
+              game.mode = 'GAME_OVER';
+              if (game.score > game.best) {
+                game.best = game.score;
+                localStorage.setItem('magnet_best', String(game.best));
+              }
+              document.getElementById('finalScoreText').textContent = String(game.score);
+              document.getElementById('bestScoreText').textContent = String(game.best);
+              const contBtn = document.getElementById('continueAdBtn');
+              contBtn.classList.toggle('hidden', game.usedContinue);
+              gameOverModal.classList.remove('hidden');
+              gameOverModal.classList.add('flex');
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, viewW, viewH);
+      const cx = viewW / 2;
+      const cy = viewH / 2;
+      const coreR = Math.min(viewW, viewH) * 0.1;
+      const parryR = coreR * 2.2;
+      const color = activePalette();
+      const sk = SKINS[game.skinId] || SKINS.titanium;
+
+      // Crosshairs & Parry Ring
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, cy); ctx.lineTo(viewW, cy);
+      ctx.moveTo(cx, 0); ctx.lineTo(cx, viewH);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.setLineDash([8, 12]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, parryR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Shockwaves
+      game.shockwaves.forEach(sw => {
+        ctx.save();
+        ctx.strokeStyle = sw.color;
+        ctx.globalAlpha = Math.max(0, sw.alpha);
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, sw.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // Core
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR - 8, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#141418';
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR - 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = color;
+      ctx.font = '700 18px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(game.polarity, cx, cy + 1);
+      ctx.restore();
+
+      // Projectiles
+      game.projectiles.forEach(proj => {
+        const col = proj.polarity === 'N' ? sk.n : sk.s;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, proj.alpha);
+        if (proj.isEnergy) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(proj.x, proj.y, proj.radius + 4, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = '#00e599';
+          ctx.beginPath();
+          ctx.arc(proj.x, proj.y, proj.radius - 2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const ang = Math.atan2(proj.vy, proj.vx);
+          ctx.translate(proj.x, proj.y);
+          ctx.rotate(ang);
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(proj.radius + 6, 0);
+          ctx.lineTo(-proj.radius, -proj.radius * 0.8);
+          ctx.lineTo(-proj.radius * 0.4, 0);
+          ctx.lineTo(-proj.radius, proj.radius * 0.8);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+
+      // Particles
+      game.particles.forEach(p => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    let lastNow = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastNow) / 1000);
+      lastNow = now;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
