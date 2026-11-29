@@ -1,6 +1,6 @@
 {
-"name": "MAGNET",
-"short_name": "MAGNET",
+"name": "MAGNET SWITCH",
+"short_name": "MAGNET SWITCH",
 "description": "Magnetic Polarity Timing Arcade Game",
 "start_url": "./index.html",
 "scope": "./",
